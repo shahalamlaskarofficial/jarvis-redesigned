@@ -1,5 +1,8 @@
 package com.jarvis.redesigned.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,12 +23,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -47,12 +55,27 @@ import com.jarvis.redesigned.ui.viewmodel.JarvisUiState
 fun ConversationsScreen(
     state: JarvisUiState,
     onSendMessage: (String) -> Unit,
+    onToggleVoice: () -> Unit,
+    onSpeakMessage: (String) -> Unit,
+    onApproveCloudConsent: (Boolean) -> Unit,
+    onDismissCloudConsent: () -> Unit,
+    onApproveActionProposal: () -> Unit,
+    onDismissActionProposal: () -> Unit,
     onClearHistory: () -> Unit,
-    onGrantPermission: (String) -> Unit
+    onGrantPermission: (String) -> Unit,
+    onRefreshPermissions: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val micLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onRefreshPermissions()
+        if (granted) onToggleVoice()
+    }
+    val hasMicPerm = state.permissions.firstOrNull { it.id == "RECORD_AUDIO" }?.isGranted == true
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
@@ -82,8 +105,8 @@ fun ConversationsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             StatusPill(
-                text = "Provider: ${state.settings.selectedCloudProvider}",
-                dotColor = if (state.settings.cloudEnabled) colors.success else colors.accent
+                text = state.activeEngineSummary,
+                dotColor = if (state.telemetry.isOnline) colors.success else colors.warning
             )
             IconButton(onClick = onClearHistory) {
                 Icon(
@@ -101,13 +124,13 @@ fun ConversationsScreen(
                     .padding(vertical = 12.dp)
             ) {
                 Text(
-                    text = "JARVIS Conversation Log",
+                    text = "JARVIS 3-Layer Conversation",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Messages are persisted locally in Room. Every reply transparently tags the active execution layer (Native, Local AI, or Cloud AI) and offline/online status.\n\nTry: \"help\", \"battery\", \"remember favorite color is cyan\", or \"open settings\".",
+                    text = "Supports English, हिन्दी, অসমীয়া, and বাংলা.\n• Layer A runs device actions offline immediately.\n• Layer B runs installed on-device LiteRT models offline.\n• Layer C routes complex questions to Gemini or custom providers only when enabled & approved.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -127,25 +150,40 @@ fun ConversationsScreen(
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                 ) {
                     GlassCard(
-                        modifier = Modifier.fillMaxWidth(0.88f),
+                        modifier = Modifier.fillMaxWidth(0.90f),
                         cornerRadius = 16.dp,
                         borderColor = if (isUser) colors.accent.copy(alpha = 0.55f) else colors.glassBorder,
                         padding = PaddingValues(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = if (isUser) "YOU" else "${msg.executionLayer} · ${msg.providerName}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isUser) colors.accent else colors.accentSecondary
+                                color = if (isUser) colors.accent else colors.accentSecondary,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = if (msg.isOffline) "OFFLINE" else "ONLINE",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (msg.isOffline) colors.warning else colors.success
                             )
+                            if (!isUser) {
+                                IconButton(
+                                    onClick = { onSpeakMessage(msg.content) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VolumeUp,
+                                        contentDescription = "Speak reply",
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -158,9 +196,72 @@ fun ConversationsScreen(
             }
         }
 
+        // Inline Cloud Consent Banner
+        state.pendingCloudConsent?.let { consent ->
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                borderColor = colors.warning,
+                padding = PaddingValues(12.dp)
+            ) {
+                Text(
+                    text = "Allow sending request to ${consent.providerName} (${consent.modelName})?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onApproveCloudConsent(false) }, shape = RoundedCornerShape(10.dp)) {
+                        Text("Allow Once")
+                    }
+                    if (consent.isFreeTierDeclared) {
+                        OutlinedButton(onClick = { onApproveCloudConsent(true) }, shape = RoundedCornerShape(10.dp)) {
+                            Text("Always")
+                        }
+                    }
+                    OutlinedButton(onClick = onDismissCloudConsent, shape = RoundedCornerShape(10.dp)) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        }
+
+        // Inline Action Proposal Gate
+        state.pendingActionProposal?.let { proposed ->
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                borderColor = colors.accent,
+                padding = PaddingValues(12.dp)
+            ) {
+                Text(
+                    text = "Confirm AI proposed action: \"$proposed\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onApproveActionProposal, shape = RoundedCornerShape(10.dp)) {
+                        Text("Execute")
+                    }
+                    OutlinedButton(onClick = onDismissActionProposal, shape = RoundedCornerShape(10.dp)) {
+                        Text("Dismiss")
+                    }
+                }
+            }
+        }
+
         state.pendingPermissionId?.let { permId ->
             Button(
-                onClick = { onGrantPermission(permId) },
+                onClick = {
+                    if (permId == "RECORD_AUDIO") {
+                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        onGrantPermission(permId)
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
@@ -186,7 +287,12 @@ fun ConversationsScreen(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Message or command JARVIS...", color = colors.textSecondary) },
+                    placeholder = {
+                        Text(
+                            if (state.voiceState.isListening) "Listening..." else "Message or command JARVIS...",
+                            color = colors.textSecondary
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -198,7 +304,20 @@ fun ConversationsScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() })
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(onClick = {
+                    if (hasMicPerm || state.voiceState.isListening) {
+                        onToggleVoice()
+                    } else {
+                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }) {
+                    Icon(
+                        imageVector = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                        contentDescription = "Voice input",
+                        tint = if (state.voiceState.isListening) colors.success else colors.accentSecondary
+                    )
+                }
                 IconButton(onClick = { send() }) {
                     Icon(
                         imageVector = Icons.Rounded.Send,
