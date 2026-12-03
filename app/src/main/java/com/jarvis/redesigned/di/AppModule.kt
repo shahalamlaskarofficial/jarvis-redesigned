@@ -6,6 +6,8 @@ import com.jarvis.redesigned.data.local.JarvisDatabase
 import com.jarvis.redesigned.data.local.dao.ActionLogDao
 import com.jarvis.redesigned.data.local.dao.MemoryDao
 import com.jarvis.redesigned.data.local.dao.MessageDao
+import com.jarvis.redesigned.data.local.dao.SkillDao
+import com.jarvis.redesigned.data.local.dao.WorkflowDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -37,6 +39,12 @@ object AppModule {
 
     @Provides
     fun provideActionLogDao(db: JarvisDatabase): ActionLogDao = db.actionLogDao()
+
+    @Provides
+    fun provideWorkflowDao(db: JarvisDatabase): WorkflowDao = db.workflowDao()
+
+    @Provides
+    fun provideSkillDao(db: JarvisDatabase): SkillDao = db.skillDao()
 
     @Provides
     @Singleton
