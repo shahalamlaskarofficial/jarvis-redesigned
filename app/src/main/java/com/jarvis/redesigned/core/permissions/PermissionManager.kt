@@ -46,6 +46,23 @@ class PermissionManager @Inject constructor(
         }
     }
 
+    fun isNotificationListenerEnabled(): Boolean {
+        val enabledListeners = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ).orEmpty()
+        return enabledListeners.contains(context.packageName)
+    }
+
+    fun isAccessibilityServiceEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        return enabledServices.contains("${context.packageName}/") &&
+            enabledServices.contains("JarvisAccessibilityService")
+    }
+
     fun getAllStatuses(): List<PermissionStatusItem> = listOf(
         PermissionStatusItem(
             id = "RECORD_AUDIO",
@@ -57,22 +74,36 @@ class PermissionManager @Inject constructor(
         PermissionStatusItem(
             id = "WRITE_SETTINGS",
             title = "Modify System Settings",
-            description = "Required for native screen brightness adjustment.",
+            description = "Required for native screen brightness adjustment and Night mode dimming.",
             isGranted = canWriteSystemSettings(),
             isSpecialSetting = true
         ),
         PermissionStatusItem(
             id = "NOTIFICATIONS",
-            title = "Notifications",
-            description = "Displays foreground voice service indicator, timers, and alerts.",
+            title = "Post Notifications",
+            description = "Displays foreground voice/overlay indicators and scheduled daily briefings.",
             isGranted = hasNotificationPermission(),
             isSpecialSetting = false
         ),
         PermissionStatusItem(
             id = "OVERLAY",
             title = "Display Over Other Apps",
-            description = "Prepares floating assistant overlay access (Phase 3).",
+            description = "Enables the draggable JARVIS floating assistant bubble.",
             isGranted = canDrawOverlays(),
+            isSpecialSetting = true
+        ),
+        PermissionStatusItem(
+            id = "NOTIFICATION_LISTENER",
+            title = "Smart Notification Access",
+            description = "Optional: lets JARVIS summarize active notifications in your Daily Briefing.",
+            isGranted = isNotificationListenerEnabled(),
+            isSpecialSetting = true
+        ),
+        PermissionStatusItem(
+            id = "ACCESSIBILITY",
+            title = "Screen Understanding (Accessibility)",
+            description = "Optional: reads non-password on-screen text strictly when you ask JARVIS.",
+            isGranted = isAccessibilityServiceEnabled(),
             isSpecialSetting = true
         )
     )
@@ -88,6 +119,20 @@ class PermissionManager @Inject constructor(
     fun openOverlaySettingsScreen() {
         val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
             data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun openNotificationListenerSettings() {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun openAccessibilitySettings() {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
