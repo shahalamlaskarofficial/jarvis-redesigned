@@ -1,5 +1,8 @@
 package com.jarvis.redesigned.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,11 +23,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
@@ -33,6 +42,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -58,12 +68,52 @@ import com.jarvis.redesigned.ui.viewmodel.JarvisUiState
 fun CommandCenterScreen(
     state: JarvisUiState,
     onExecuteCommand: (String) -> Unit,
+    onToggleVoice: () -> Unit,
+    onStopSpeaking: () -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
+    onApproveCloudConsent: (Boolean) -> Unit,
+    onDismissCloudConsent: () -> Unit,
+    onApproveActionProposal: () -> Unit,
+    onDismissActionProposal: () -> Unit,
     onGrantPermission: (String) -> Unit,
+    onRefreshPermissions: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenStudio: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
     var commandText by rememberSaveable { mutableStateOf("") }
+    var pendingMicAction by rememberSaveable { mutableStateOf("") }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onRefreshPermissions()
+        if (granted) {
+            if (pendingMicAction == "WAKE") onToggleWakeWord(true) else onToggleVoice()
+        }
+        pendingMicAction = ""
+    }
+
+    val hasMicPerm = state.permissions.firstOrNull { it.id == "RECORD_AUDIO" }?.isGranted == true
+
+    fun triggerVoiceSafely() {
+        if (hasMicPerm || state.voiceState.isListening) {
+            onToggleVoice()
+        } else {
+            pendingMicAction = "VOICE"
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun triggerWakeWordSafely() {
+        val next = !state.voiceState.wakeWordActive
+        if (!next || hasMicPerm) {
+            onToggleWakeWord(next)
+        } else {
+            pendingMicAction = "WAKE"
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     fun sendCurrent() {
         val cmd = commandText.trim()
@@ -80,25 +130,31 @@ fun CommandCenterScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Active Layer & Online/Offline Transparency Header
+        // Active Provider, Network & Language Status
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                StatusPill(
-                    text = state.activeEngineSummary,
-                    dotColor = if (state.settings.emergencyDisableActive) colors.danger else colors.accent
-                )
-                StatusPill(
-                    text = state.telemetry.networkLabel,
-                    dotColor = if (state.telemetry.isOnline) colors.success else colors.warning
-                )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    StatusPill(
+                        text = state.activeEngineSummary,
+                        dotColor = if (state.settings.emergencyDisableActive) colors.danger else colors.accent
+                    )
+                }
+                item {
+                    StatusPill(
+                        text = state.telemetry.networkLabel,
+                        dotColor = if (state.telemetry.isOnline) colors.success else colors.warning
+                    )
+                }
+                item {
+                    StatusPill(
+                        text = "LANG: ${state.lastDetectedLanguage.code}",
+                        dotColor = colors.accentSecondary
+                    )
+                }
             }
         }
 
-        // Holographic Core Centerpiece
+        // Holographic Core + Live Voice Bar
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -112,19 +168,137 @@ fun CommandCenterScreen(
                         coreState = state.coreVisualState,
                         animationQuality = state.settings.animationQuality,
                         isLowRamDevice = state.telemetry.isLowRamDevice,
-                        statusLabel = when {
-                            state.settings.emergencyDisableActive -> "HALTED"
-                            state.isProcessing -> "EXECUTING"
-                            else -> "NATIVE READY"
-                        },
-                        onCoreTap = { onExecuteCommand("system diagnostics") }
+                        statusLabel = state.coreStatusLabel,
+                        onCoreTap = { triggerVoiceSafely() }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    val subText = when {
+                        state.voiceState.partialTranscript.isNotBlank() -> "\"${state.voiceState.partialTranscript}\""
+                        state.voiceState.voiceStatusMessage != null -> state.voiceState.voiceStatusMessage
+                        else -> "Tap Core to Speak · EN / HI / AS / BN"
+                    }
                     Text(
-                        text = "Tap Core for live hardware diagnostics",
+                        text = subText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
+                        color = if (state.voiceState.isListening) colors.success else colors.textSecondary
                     )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassActionPill(
+                            label = if (state.voiceState.isListening) "Stop Mic" else "Speak",
+                            icon = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            highlight = state.voiceState.isListening,
+                            onClick = { triggerVoiceSafely() }
+                        )
+                        GlassActionPill(
+                            label = if (state.voiceState.wakeWordActive) "Wake ON" else "Wake OFF",
+                            icon = Icons.Rounded.Hearing,
+                            highlight = state.voiceState.wakeWordActive,
+                            onClick = { triggerWakeWordSafely() }
+                        )
+                        if (state.voiceState.isSpeaking) {
+                            GlassActionPill(
+                                label = "Mute",
+                                icon = Icons.Rounded.Stop,
+                                highlight = true,
+                                onClick = onStopSpeaking
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Explicit Cloud API Consent Gate
+        state.pendingCloudConsent?.let { consent ->
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = colors.warning
+                ) {
+                    SectionHeader(
+                        title = "Explicit Cloud AI Consent",
+                        subtitle = "${consent.providerName} · ${consent.modelName}"
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (consent.isFreeTierDeclared) {
+                            "This request will be sent online to your configured free-tier cloud provider. Free quotas may change—confirm before sending."
+                        } else {
+                            "Warning: This custom provider is NOT marked as free-tier and may incur API charges. Confirm before sending."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onApproveCloudConsent(false) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Allow Once")
+                        }
+                        if (consent.isFreeTierDeclared) {
+                            OutlinedButton(
+                                onClick = { onApproveCloudConsent(true) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Always Allow")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onDismissCloudConsent,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Safe Cloud Action Proposal Approval Card
+        state.pendingActionProposal?.let { proposed ->
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = colors.accent
+                ) {
+                    SectionHeader(
+                        title = "Proposed Device Action",
+                        subtitle = "AI never executes Android commands without validation"
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Proposed native command: \"$proposed\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onApproveActionProposal,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Execute")
+                        }
+                        OutlinedButton(
+                            onClick = onDismissActionProposal,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Dismiss")
+                        }
+                    }
                 }
             }
         }
@@ -145,7 +319,13 @@ fun CommandCenterScreen(
                 state.pendingPermissionId?.let { permId ->
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
-                        onClick = { onGrantPermission(permId) },
+                        onClick = {
+                            if (permId == "RECORD_AUDIO") {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                onGrantPermission(permId)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.warning),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -161,7 +341,7 @@ fun CommandCenterScreen(
             }
         }
 
-        // Direct Command Bar
+        // Direct Command & Chat Bar
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -177,7 +357,7 @@ fun CommandCenterScreen(
                         modifier = Modifier.weight(1f),
                         placeholder = {
                             Text(
-                                "Command (e.g. Open YouTube, Timer 5 min)",
+                                "Ask JARVIS or run command...",
                                 color = colors.textSecondary
                             )
                         },
@@ -192,7 +372,14 @@ fun CommandCenterScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendCurrent() })
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(onClick = { triggerVoiceSafely() }) {
+                        Icon(
+                            imageVector = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            contentDescription = "Voice input",
+                            tint = if (state.voiceState.isListening) colors.success else colors.accentSecondary
+                        )
+                    }
                     IconButton(onClick = { sendCurrent() }) {
                         Icon(
                             imageVector = Icons.Rounded.Send,
@@ -257,7 +444,7 @@ fun CommandCenterScreen(
             }
         }
 
-        // Module Shortcuts (Skills & Automation)
+        // Module Shortcuts
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -308,7 +495,6 @@ fun CommandCenterScreen(
             }
         }
 
-        // Recent Action Audit Preview
         if (state.actionLogs.isNotEmpty()) {
             item {
                 SectionHeader(title = "Recent Executions")
@@ -337,7 +523,7 @@ fun CommandCenterScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = when (log.status) {
                                 "SUCCESS" -> colors.success
-                                "NEEDS_PERMISSION" -> colors.warning
+                                "NEEDS_PERMISSION", "NEEDS_CONFIRMATION" -> colors.warning
                                 else -> colors.danger
                             }
                         )
