@@ -1,94 +1,33 @@
-package com.jarvis.redesigned.data.local.dao
+package com.jarvis.redesigned.data.local
 
-import androidx.room.Dao
-import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import com.jarvis.redesigned.data.local.dao.ActionLogDao
+import com.jarvis.redesigned.data.local.dao.MemoryDao
+import com.jarvis.redesigned.data.local.dao.MessageDao
+import com.jarvis.redesigned.data.local.dao.SkillDao
+import com.jarvis.redesigned.data.local.dao.WorkflowDao
 import com.jarvis.redesigned.data.local.entity.ActionLogEntity
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
 import com.jarvis.redesigned.data.local.entity.MessageEntity
 import com.jarvis.redesigned.data.local.entity.SkillEntity
 import com.jarvis.redesigned.data.local.entity.WorkflowEntity
-import kotlinx.coroutines.flow.Flow
 
-@Dao
-interface MessageDao {
-    @Query("SELECT * FROM messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
-    fun observeMessages(sessionId: String = "default"): Flow<List<MessageEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(message: MessageEntity): Long
-
-    @Query("DELETE FROM messages WHERE sessionId = :sessionId")
-    suspend fun clearSession(sessionId: String = "default")
-}
-
-@Dao
-interface MemoryDao {
-    @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
-    fun observeAll(): Flow<List<MemoryEntity>>
-
-    @Query("SELECT * FROM memories WHERE `key` LIKE '%' || :query || '%' OR value LIKE '%' || :query || '%' ORDER BY updatedAt DESC")
-    fun search(query: String): Flow<List<MemoryEntity>>
-
-    @Query("SELECT * FROM memories WHERE LOWER(`key`) = LOWER(:key) LIMIT 1")
-    suspend fun findByKey(key: String): MemoryEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(memory: MemoryEntity): Long
-
-    @Delete
-    suspend fun delete(memory: MemoryEntity)
-}
-
-@Dao
-interface ActionLogDao {
-    @Query("SELECT * FROM action_logs ORDER BY timestamp DESC LIMIT 100")
-    fun observeRecent(): Flow<List<ActionLogEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(log: ActionLogEntity): Long
-
-    @Query("DELETE FROM action_logs")
-    suspend fun clearAll()
-}
-
-@Dao
-interface WorkflowDao {
-    @Query("SELECT * FROM workflows ORDER BY updatedAt DESC")
-    fun observeAll(): Flow<List<WorkflowEntity>>
-
-    @Query("SELECT * FROM workflows WHERE enabled = 1")
-    suspend fun getEnabled(): List<WorkflowEntity>
-
-    @Query("SELECT COUNT(*) FROM workflows")
-    suspend fun count(): Int
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(workflow: WorkflowEntity): Long
-
-    @Delete
-    suspend fun delete(workflow: WorkflowEntity)
-}
-
-@Dao
-interface SkillDao {
-    @Query("SELECT * FROM skills ORDER BY skillType ASC, name ASC")
-    fun observeAll(): Flow<List<SkillEntity>>
-
-    @Query("SELECT * FROM skills WHERE enabled = 1")
-    suspend fun getEnabled(): List<SkillEntity>
-
-    @Query("SELECT COUNT(*) FROM skills")
-    suspend fun count(): Int
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(skill: SkillEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(skills: List<SkillEntity>)
-
-    @Delete
-    suspend fun delete(skill: SkillEntity)
+@Database(
+    entities = [
+        MessageEntity::class,
+        MemoryEntity::class,
+        ActionLogEntity::class,
+        WorkflowEntity::class,
+        SkillEntity::class
+    ],
+    version = 2,
+    exportSchema = true
+)
+abstract class JarvisDatabase : RoomDatabase() {
+    abstract fun messageDao(): MessageDao
+    abstract fun memoryDao(): MemoryDao
+    abstract fun actionLogDao(): ActionLogDao
+    abstract fun workflowDao(): WorkflowDao
+    abstract fun skillDao(): SkillDao
 }
