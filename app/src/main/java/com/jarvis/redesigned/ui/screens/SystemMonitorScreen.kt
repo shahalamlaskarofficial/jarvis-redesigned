@@ -49,7 +49,7 @@ fun SystemMonitorScreen(
     onClearLogs: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
-    val notifLauncher = rememberLauncherForActivityResult(
+    val runtimePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
         onRefresh()
@@ -80,7 +80,6 @@ fun SystemMonitorScreen(
             }
         }
 
-        // Telemetry Summary Card
         item {
             val t = state.telemetry
             GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -114,7 +113,6 @@ fun SystemMonitorScreen(
             }
         }
 
-        // Permission Manager Dashboard
         item {
             SectionHeader(
                 title = "Android Permission Dashboard",
@@ -150,10 +148,12 @@ fun SystemMonitorScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
-                                if (perm.id == "NOTIFICATIONS" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onOpenPermission(perm.id)
+                                when {
+                                    perm.id == "RECORD_AUDIO" ->
+                                        runtimePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    perm.id == "NOTIFICATIONS" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                                        runtimePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    else -> onOpenPermission(perm.id)
                                 }
                             },
                             shape = RoundedCornerShape(10.dp)
@@ -165,7 +165,6 @@ fun SystemMonitorScreen(
             }
         }
 
-        // Audit Logs
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -190,7 +189,7 @@ fun SystemMonitorScreen(
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "No actions executed yet. Every native command and permission check will appear here.",
+                        text = "No actions executed yet. Every native command, AI route, and consent check will appear here.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
@@ -213,7 +212,7 @@ fun SystemMonitorScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = when (log.status) {
                                 "SUCCESS" -> colors.success
-                                "NEEDS_PERMISSION" -> colors.warning
+                                "NEEDS_PERMISSION", "NEEDS_CONFIRMATION" -> colors.warning
                                 else -> colors.danger
                             }
                         )
