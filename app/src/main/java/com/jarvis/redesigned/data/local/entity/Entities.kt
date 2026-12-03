@@ -33,3 +33,31 @@ data class ActionLogEntity(
     val detail: String,
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "workflows")
+data class WorkflowEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val triggerPhrase: String,
+    val triggerMode: String = "BOTH", // BOTH, VOICE, TEXT
+    val conditionRule: String = "ALWAYS", // ALWAYS, ONLINE_ONLY, OFFLINE_ONLY, BATTERY_ABOVE_20, MORNING_HOURS, NIGHT_HOURS
+    val stepsJson: String, // JSON array of WorkflowStep
+    val enabled: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "skills")
+data class SkillEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val version: String,
+    val author: String,
+    val description: String,
+    val triggerPrefix: String,
+    val skillType: String, // BUILT_IN, CUSTOM, THIRD_PARTY
+    val offlineCapable: Boolean,
+    val declaredPermissions: String, // Comma-separated allowed scopes
+    val commandTemplate: String, // Template using optional {{arg}}
+    val enabled: Boolean = true,
+    val installedAt: Long = System.currentTimeMillis()
+)
