@@ -28,6 +28,13 @@ class PermissionManager @Inject constructor(
 
     fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
 
+    fun hasRecordAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun hasNotificationPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -41,6 +48,13 @@ class PermissionManager @Inject constructor(
 
     fun getAllStatuses(): List<PermissionStatusItem> = listOf(
         PermissionStatusItem(
+            id = "RECORD_AUDIO",
+            title = "Microphone (Voice & Wake-Word)",
+            description = "Required for voice commands and transparent foreground wake-word listening.",
+            isGranted = hasRecordAudioPermission(),
+            isSpecialSetting = false
+        ),
+        PermissionStatusItem(
             id = "WRITE_SETTINGS",
             title = "Modify System Settings",
             description = "Required for native screen brightness adjustment.",
@@ -50,7 +64,7 @@ class PermissionManager @Inject constructor(
         PermissionStatusItem(
             id = "NOTIFICATIONS",
             title = "Notifications",
-            description = "Allows timers, alerts, and future foreground voice indicators.",
+            description = "Displays foreground voice service indicator, timers, and alerts.",
             isGranted = hasNotificationPermission(),
             isSpecialSetting = false
         ),
