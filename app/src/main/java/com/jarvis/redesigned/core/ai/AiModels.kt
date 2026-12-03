@@ -12,10 +12,18 @@ data class AiRequest(
     val userMessage: String,
     val history: List<ChatTurn>,
     val memorySummary: String,
-    val detectedLanguage: JarvisLanguage
+    val detectedLanguage: JarvisLanguage,
+    val personalityInstruction: String = "",
+    val modeInstruction: String = ""
 ) {
     fun buildSystemPrompt(): String = buildString {
-        appendLine("You are JARVIS – Redesigned, a concise, intelligent, helpful Android assistant.")
+        appendLine("You are JARVIS – Redesigned, a modular Android AI assistant.")
+        if (personalityInstruction.isNotBlank()) {
+            appendLine("Personality style: $personalityInstruction")
+        }
+        if (modeInstruction.isNotBlank()) {
+            appendLine("Active mode directive: $modeInstruction")
+        }
         appendLine(detectedLanguage.aiReplyInstruction)
         appendLine("Never fabricate device actions or claim you executed an Android command.")
         appendLine("If the user asks for an Android device action (open app, flashlight, timer, alarm, volume, brightness, diagnostics), you may append at the very end:")
