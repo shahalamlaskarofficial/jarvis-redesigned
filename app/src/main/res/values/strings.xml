@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">JARVIS Redesigned</string>
+    <string name="accessibility_service_description">Allows JARVIS to read visible non-password text on screen ONLY when you explicitly request screen understanding.</string>
 </resources>
