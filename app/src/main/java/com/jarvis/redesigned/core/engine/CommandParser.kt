@@ -1,10 +1,11 @@
 package com.jarvis.redesigned.core.engine
 
+import com.jarvis.redesigned.core.language.LanguageDetector
 import java.util.Locale
 
 /**
  * Pure Kotlin deterministic parser for Layer A native commands.
- * Runs completely offline with zero LLM latency and is directly unit-testable.
+ * Supports English, Hindi, Assamese, and Bengali aliases offline with zero LLM latency.
  */
 object CommandParser {
 
@@ -34,8 +35,10 @@ object CommandParser {
     )
 
     fun parse(input: String): ParsedCommand {
-        val text = input.trim()
-        if (text.isEmpty()) return ParsedCommand.Unmatched(text)
+        val rawTrimmed = input.trim()
+        if (rawTrimmed.isEmpty()) return ParsedCommand.Unmatched(rawTrimmed)
+
+        val text = LanguageDetector.normalizeToNativeCommand(rawTrimmed)
         val lower = text.lowercase(Locale.ROOT)
 
         if (lower == "help" || lower == "commands" || lower == "what can you do") {
@@ -91,7 +94,7 @@ object CommandParser {
                 lower.contains("max") || lower.contains("full") -> ParsedCommand.Volume(VolumeAction.MAX)
                 lower.contains("up") || lower.contains("increase") || lower.contains("louder") -> ParsedCommand.Volume(VolumeAction.UP)
                 lower.contains("down") || lower.contains("decrease") || lower.contains("lower") -> ParsedCommand.Volume(VolumeAction.DOWN)
-                else -> ParsedCommand.Unmatched(text)
+                else -> ParsedCommand.Unmatched(rawTrimmed)
             }
         }
 
@@ -134,6 +137,6 @@ object CommandParser {
             return ParsedCommand.RecallFact(m.groupValues[1].trim())
         }
 
-        return ParsedCommand.Unmatched(text)
+        return ParsedCommand.Unmatched(rawTrimmed)
     }
 }
