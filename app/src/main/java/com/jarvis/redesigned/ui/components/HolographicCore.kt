@@ -35,7 +35,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class CoreVisualState { IDLE, PROCESSING, DISABLED }
+enum class CoreVisualState { IDLE, LISTENING, PROCESSING, SPEAKING, DISABLED }
 
 @Composable
 fun HolographicCore(
@@ -50,11 +50,14 @@ fun HolographicCore(
     val colors = LocalJarvisColors.current
     val primaryColor = when (coreState) {
         CoreVisualState.DISABLED -> colors.danger
-        CoreVisualState.PROCESSING -> colors.accentSecondary
+        CoreVisualState.LISTENING -> colors.success
+        CoreVisualState.PROCESSING -> colors.warning
+        CoreVisualState.SPEAKING -> colors.accentSecondary
         CoreVisualState.IDLE -> colors.accent
     }
     val secondaryColor = when (coreState) {
         CoreVisualState.DISABLED -> colors.warning
+        CoreVisualState.LISTENING -> colors.accent
         else -> colors.accentSecondary
     }
 
@@ -67,7 +70,17 @@ fun HolographicCore(
 
     if (animate) {
         val transition = rememberInfiniteTransition(label = "jarvis_core")
-        val speedFactor = if (coreState == CoreVisualState.PROCESSING) 2600 else 9000
+        val speedFactor = when (coreState) {
+            CoreVisualState.PROCESSING -> 2400
+            CoreVisualState.LISTENING -> 3200
+            CoreVisualState.SPEAKING -> 4200
+            else -> 9000
+        }
+        val pulseDuration = when (coreState) {
+            CoreVisualState.LISTENING, CoreVisualState.SPEAKING -> 900
+            CoreVisualState.PROCESSING -> 1100
+            else -> 1900
+        }
 
         val animatedOuter by transition.animateFloat(
             initialValue = 0f,
@@ -88,10 +101,10 @@ fun HolographicCore(
             label = "inner_angle"
         )
         val animatedPulse by transition.animateFloat(
-            initialValue = 0.88f,
-            targetValue = 1.06f,
+            initialValue = 0.86f,
+            targetValue = if (coreState == CoreVisualState.LISTENING) 1.12f else 1.06f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = pulseDuration, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "core_pulse"
@@ -119,11 +132,10 @@ fun HolographicCore(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxRadius = this.size.minDimension / 2f
 
-            // Ambient radial glow
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.26f * pulseScale.coerceAtMost(1.05f)),
+                        primaryColor.copy(alpha = 0.28f * pulseScale.coerceAtMost(1.08f)),
                         primaryColor.copy(alpha = 0.06f),
                         Color.Transparent
                     ),
@@ -134,13 +146,12 @@ fun HolographicCore(
                 center = center
             )
 
-            // Outer segmented telemetry ring
             val outerR = maxRadius * 0.86f
             val outerTopLeft = Offset(center.x - outerR, center.y - outerR)
             val outerSize = Size(outerR * 2f, outerR * 2f)
             for (i in 0 until 4) {
                 drawArc(
-                    color = primaryColor.copy(alpha = 0.72f),
+                    color = primaryColor.copy(alpha = 0.75f),
                     startAngle = outerAngle + i * 90f,
                     sweepAngle = 56f,
                     useCenter = false,
@@ -150,7 +161,6 @@ fun HolographicCore(
                 )
             }
 
-            // Precision tick marks on high/adaptive mode
             if (animationQuality != AnimationQuality.BATTERY_SAVER) {
                 val tickOuter = maxRadius * 0.76f
                 val tickInner = maxRadius * 0.71f
@@ -169,7 +179,6 @@ fun HolographicCore(
                 }
             }
 
-            // Counter-rotating inner arc ring
             val midR = maxRadius * 0.60f
             val midTopLeft = Offset(center.x - midR, center.y - midR)
             val midSize = Size(midR * 2f, midR * 2f)
@@ -185,7 +194,6 @@ fun HolographicCore(
                 )
             }
 
-            // Core glass disc
             val coreR = maxRadius * 0.42f * pulseScale
             drawCircle(
                 brush = Brush.radialGradient(
