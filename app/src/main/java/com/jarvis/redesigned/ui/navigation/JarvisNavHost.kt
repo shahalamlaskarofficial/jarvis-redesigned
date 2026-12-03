@@ -99,7 +99,6 @@ fun JarvisAppShell(
         it.route == backStackEntry?.destination?.route
     } ?: JarvisRoute.COMMAND_CENTER
 
-    // Refresh permissions & telemetry whenever the user returns from Android Settings
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshDeviceState()
     }
@@ -134,7 +133,7 @@ fun JarvisAppShell(
                         color = colors.accent
                     )
                     Text(
-                        text = "Redesigned · Phase 1 Core",
+                        text = "Redesigned · Phase 2 AI & Voice",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -191,8 +190,16 @@ fun JarvisAppShell(
                         composable(JarvisRoute.COMMAND_CENTER.route) {
                             CommandCenterScreen(
                                 state = state,
-                                onExecuteCommand = viewModel::submitCommand,
+                                onExecuteCommand = { viewModel.submitCommand(it) },
+                                onToggleVoice = viewModel::toggleVoiceListening,
+                                onStopSpeaking = viewModel::stopSpeaking,
+                                onToggleWakeWord = viewModel::toggleWakeWordService,
+                                onApproveCloudConsent = viewModel::approveCloudConsent,
+                                onDismissCloudConsent = viewModel::dismissCloudConsent,
+                                onApproveActionProposal = viewModel::approveActionProposal,
+                                onDismissActionProposal = viewModel::dismissActionProposal,
                                 onGrantPermission = viewModel::openPermissionById,
+                                onRefreshPermissions = viewModel::refreshDeviceState,
                                 onOpenSkills = { navigateTo(JarvisRoute.SKILLS_MARKETPLACE) },
                                 onOpenStudio = { navigateTo(JarvisRoute.AUTOMATION_STUDIO) }
                             )
@@ -200,9 +207,16 @@ fun JarvisAppShell(
                         composable(JarvisRoute.CONVERSATIONS.route) {
                             ConversationsScreen(
                                 state = state,
-                                onSendMessage = viewModel::submitCommand,
+                                onSendMessage = { viewModel.submitCommand(it) },
+                                onToggleVoice = viewModel::toggleVoiceListening,
+                                onSpeakMessage = viewModel::speakMessage,
+                                onApproveCloudConsent = viewModel::approveCloudConsent,
+                                onDismissCloudConsent = viewModel::dismissCloudConsent,
+                                onApproveActionProposal = viewModel::approveActionProposal,
+                                onDismissActionProposal = viewModel::dismissActionProposal,
                                 onClearHistory = viewModel::clearConversation,
-                                onGrantPermission = viewModel::openPermissionById
+                                onGrantPermission = viewModel::openPermissionById,
+                                onRefreshPermissions = viewModel::refreshDeviceState
                             )
                         }
                         composable(JarvisRoute.MEMORY_CENTER.route) {
@@ -244,13 +258,20 @@ fun JarvisAppShell(
                                 onSelectAccent = viewModel::setAccentPreset,
                                 onSelectAnimQuality = viewModel::setAnimationQuality,
                                 onSelectAiMode = viewModel::setPreferredAiMode,
-                                onToggleCloudProvider = { enabled ->
-                                    viewModel.setCloudConfig(
-                                        provider = if (enabled) "Gemini Free-Tier (Phase 2)" else "None (Free-First Native)",
-                                        model = state.settings.selectedCloudModel,
-                                        enabled = enabled
-                                    )
-                                },
+                                onToggleCloudEnabled = viewModel::setCloudEnabled,
+                                onSelectCloudProviderType = viewModel::setCloudProviderType,
+                                onSaveGeminiCredentials = viewModel::saveGeminiCredentials,
+                                onSaveCustomProvider = viewModel::saveCustomProvider,
+                                onToggleRequireCloudConsent = viewModel::setRequireCloudConsent,
+                                onSelectLanguage = viewModel::setLanguageCode,
+                                onToggleTtsAutoSpeak = viewModel::setTtsAutoSpeak,
+                                onToggleWakeWord = viewModel::toggleWakeWordService,
+                                onImportLocalModel = viewModel::importLocalModel,
+                                onDownloadLocalModel = { url -> viewModel.downloadLocalModel(url) },
+                                onSelectLocalModel = viewModel::selectLocalModel,
+                                onDeleteLocalModel = viewModel::deleteLocalModel,
+                                onUnloadLocalModel = viewModel::unloadLocalModelFromRam,
+                                onRefreshPermissions = viewModel::refreshDeviceState,
                                 onToggleTrustedAutonomy = viewModel::setTrustedAutonomy,
                                 onToggleEmergencyDisable = viewModel::setEmergencyDisable
                             )
