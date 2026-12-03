@@ -23,6 +23,33 @@ enum class AnimationQuality { ADAPTIVE, HIGH, BATTERY_SAVER }
 enum class PreferredAiMode { AUTO_FREE_FIRST, NATIVE_ONLY, LOCAL_PREFERRED, CLOUD_PREFERRED }
 enum class CloudProviderType { GEMINI, OPENAI_COMPATIBLE }
 
+enum class AssistantMode(val displayName: String, val aiDirective: String) {
+    STANDARD("Standard", "Normal balanced assistant behavior."),
+    GAMING("Gaming", "User is gaming. Keep responses ultra-brief (1-2 sentences) to avoid distractions and conserve memory."),
+    STUDY("Study", "User is in Study focus mode. Give structured, high-yield academic explanations and concise definitions."),
+    DRIVING("Driving", "User is driving. Keep replies very short, clear, and safe for voice playback."),
+    NIGHT("Night", "Night mode active. Keep responses calm, brief, and low-distraction.")
+}
+
+enum class AssistantPersonality(val displayName: String, val systemPromptTone: String) {
+    CLASSIC_JARVIS(
+        "Classic JARVIS",
+        "Speak with composed, crisp, subtly witty British-inspired technical poise—like an executive AI butler."
+    ),
+    TACTICAL_CONCISE(
+        "Tactical Concise",
+        "Zero fluff. Lead with direct answers, bullet points, and telemetry-style clarity."
+    ),
+    WARM_MENTOR(
+        "Warm Mentor",
+        "Be supportive, clear, encouraging, and explain complex topics step by step."
+    ),
+    PLAYFUL_COMPANION(
+        "Playful Companion",
+        "Stay sharp and helpful with light, friendly humor and conversational energy."
+    )
+}
+
 data class JarvisSettings(
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val accentPreset: AccentPreset = AccentPreset.CYAN_ARC,
@@ -35,7 +62,7 @@ data class JarvisSettings(
     val requireCloudConsent: Boolean = true,
     val trustedAutonomyEnabled: Boolean = true,
     val emergencyDisableActive: Boolean = false,
-    // Phase 2 AI, Voice & Language Configuration
+    // Phase 2
     val cloudProviderType: CloudProviderType = CloudProviderType.GEMINI,
     val geminiApiKey: String = "",
     val customProviderName: String = "Custom OpenAI-Compatible",
@@ -45,7 +72,12 @@ data class JarvisSettings(
     val customProviderFreeTier: Boolean = true,
     val selectedLocalModelPath: String = "",
     val languageCode: String = "AUTO",
-    val ttsAutoSpeak: Boolean = true
+    val ttsAutoSpeak: Boolean = true,
+    // Phase 3
+    val assistantMode: AssistantMode = AssistantMode.STANDARD,
+    val personality: AssistantPersonality = AssistantPersonality.CLASSIC_JARVIS,
+    val briefingCity: String = "",
+    val dailyBriefingScheduled: Boolean = false
 )
 
 @Singleton
@@ -75,6 +107,11 @@ class JarvisPreferences @Inject constructor(
         val LOCAL_MODEL_PATH = stringPreferencesKey("local_model_path")
         val LANGUAGE_CODE = stringPreferencesKey("language_code")
         val TTS_AUTO_SPEAK = booleanPreferencesKey("tts_auto_speak")
+
+        val ASSISTANT_MODE = stringPreferencesKey("assistant_mode")
+        val PERSONALITY = stringPreferencesKey("personality")
+        val BRIEFING_CITY = stringPreferencesKey("briefing_city")
+        val DAILY_BRIEFING_SCHEDULED = booleanPreferencesKey("daily_briefing_scheduled")
     }
 
     val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -109,7 +146,15 @@ class JarvisPreferences @Inject constructor(
             customProviderFreeTier = prefs[Keys.CUSTOM_PROVIDER_FREE_TIER] ?: true,
             selectedLocalModelPath = prefs[Keys.LOCAL_MODEL_PATH] ?: "",
             languageCode = prefs[Keys.LANGUAGE_CODE] ?: "AUTO",
-            ttsAutoSpeak = prefs[Keys.TTS_AUTO_SPEAK] ?: true
+            ttsAutoSpeak = prefs[Keys.TTS_AUTO_SPEAK] ?: true,
+            assistantMode = runCatching {
+                AssistantMode.valueOf(prefs[Keys.ASSISTANT_MODE] ?: AssistantMode.STANDARD.name)
+            }.getOrDefault(AssistantMode.STANDARD),
+            personality = runCatching {
+                AssistantPersonality.valueOf(prefs[Keys.PERSONALITY] ?: AssistantPersonality.CLASSIC_JARVIS.name)
+            }.getOrDefault(AssistantPersonality.CLASSIC_JARVIS),
+            briefingCity = prefs[Keys.BRIEFING_CITY] ?: "",
+            dailyBriefingScheduled = prefs[Keys.DAILY_BRIEFING_SCHEDULED] ?: false
         )
     }
 
@@ -191,6 +236,21 @@ class JarvisPreferences @Inject constructor(
 
     suspend fun updateTtsAutoSpeak(enabled: Boolean) {
         context.jarvisDataStore.edit { it[Keys.TTS_AUTO_SPEAK] = enabled }
+    }
+
+    suspend fun updateAssistantMode(mode: AssistantMode) {
+        context.jarvisDataStore.edit { it[Keys.ASSISTANT_MODE] = mode.name }
+    }
+
+    suspend fun updatePersonality(personality: AssistantPersonality) {
+        context.jarvisDataStore.edit { it[Keys.PERSONALITY] = personality.name }
+    }
+
+    suspend fun updateBriefingConfig(city: String, scheduled: Boolean) {
+        context.jarvisDataStore.edit {
+            it[Keys.BRIEFING_CITY] = city.trim()
+            it[Keys.DAILY_BRIEFING_SCHEDULED] = scheduled
+        }
     }
 
     suspend fun updateTrustedAutonomy(enabled: Boolean) {
