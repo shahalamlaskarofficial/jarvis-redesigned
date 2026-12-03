@@ -14,8 +14,8 @@ android {
         applicationId = "com.jarvis.redesigned"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0-phase2"
+        versionCode = 3
+        versionName = "3.0.0-phase3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -99,11 +99,12 @@ dependencies {
     // Preferences DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Phase 2: Networking (Cloud AI & Model Downloads)
+    // Phase 2: Networking & On-Device Local AI (LiteRT / MediaPipe)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
-    // Phase 2: On-Device Local AI (LiteRT / MediaPipe LLM Inference)
     implementation("com.google.mediapipe:tasks-genai:0.10.14")
+
+    // Phase 3: Scheduled Background Work (Daily Briefing)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")
