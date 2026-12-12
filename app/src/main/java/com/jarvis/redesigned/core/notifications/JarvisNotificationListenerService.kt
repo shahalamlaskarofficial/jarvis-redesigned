@@ -78,7 +78,6 @@ class JarvisNotificationListenerService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return null
 
-        // Redact likely OTP / verification codes for user privacy
         val lower = "$title $text".lowercase()
         val safeText = if (lower.contains("otp") || lower.contains("verification code") || lower.contains("password")) {
             "[Sensitive code redacted by JARVIS]"

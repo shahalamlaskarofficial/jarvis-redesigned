@@ -162,7 +162,6 @@ class AiRouter @Inject constructor(
 
         val aiRequest = buildAiRequest(rawInput, detectedLang, settings)
 
-        // MODE: NATIVE ONLY
         if (settings.preferredAiMode == PreferredAiMode.NATIVE_ONLY) {
             return RouterOutcome.AiReply(
                 text = "Native-Only mode is active. \"$rawInput\" is not a native command, workflow, or installed skill. Switch routing mode in Settings or type \"help\".",
@@ -211,7 +210,6 @@ class AiRouter @Inject constructor(
             )
         }
 
-        // LAYER B: Local AI first
         if (hasLocalModel) {
             val localOutcome = localLlmProvider.generate(aiRequest)
             if (localOutcome is AiProviderResult.Success) {

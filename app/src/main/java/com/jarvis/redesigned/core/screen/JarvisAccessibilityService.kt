@@ -64,7 +64,6 @@ class JarvisAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString().orEmpty()
         if (pkg.isNotBlank() && pkg != packageName) {
             lastExternalPackage = pkg
-            // Lightweight passive snapshot only when window changes so switching back to JARVIS retains context
             if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 extractVisibleScreenText()?.let { ScreenContextStore.updateSnapshot(it) }
             }
@@ -96,7 +95,7 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     private fun collectSafeNodes(node: AccessibilityNodeInfo?, out: MutableSet<String>, depth: Int) {
         if (node == null || depth > 14 || out.size >= 80) return
-        if (node.isPassword) return // Strict privacy rule: never read password inputs
+        if (node.isPassword) return
 
         val text = node.text?.toString()?.trim().orEmpty()
         if (text.length >= 2) {

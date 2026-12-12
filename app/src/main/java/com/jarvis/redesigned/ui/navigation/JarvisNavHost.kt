@@ -133,7 +133,7 @@ fun JarvisAppShell(
                         color = colors.accent
                     )
                     Text(
-                        text = "Redesigned · Phase 2 AI & Voice",
+                        text = "Redesigned · Phase 3 Automation & Context",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -194,6 +194,12 @@ fun JarvisAppShell(
                                 onToggleVoice = viewModel::toggleVoiceListening,
                                 onStopSpeaking = viewModel::stopSpeaking,
                                 onToggleWakeWord = viewModel::toggleWakeWordService,
+                                onSelectMode = viewModel::applyAssistantMode,
+                                onToggleOverlay = viewModel::toggleFloatingOverlay,
+                                onAnalyzeDocument = viewModel::analyzeDocument,
+                                onAskAiAboutDocument = { viewModel.askAiAboutDocument() },
+                                onClearDocument = viewModel::clearAnalyzedDocument,
+                                onConfirmWorkflowStep = viewModel::confirmWorkflowStep,
                                 onApproveCloudConsent = viewModel::approveCloudConsent,
                                 onDismissCloudConsent = viewModel::dismissCloudConsent,
                                 onApproveActionProposal = viewModel::approveActionProposal,
@@ -229,18 +235,32 @@ fun JarvisAppShell(
                         }
                         composable(JarvisRoute.SKILLS_MARKETPLACE.route) {
                             SkillsMarketplaceScreen(
+                                state = state,
                                 onRunSkillCommand = { cmd ->
                                     viewModel.submitCommand(cmd)
                                     navigateTo(JarvisRoute.COMMAND_CENTER)
-                                }
+                                },
+                                onInstallOrSaveSkill = viewModel::installOrSaveSkill,
+                                onToggleSkill = viewModel::toggleSkillEnabled,
+                                onDeleteSkill = viewModel::deleteSkill,
+                                onExportSkillsJson = viewModel::exportSkillsJson,
+                                onImportSkillsJson = viewModel::importSkillsJson,
+                                onDismissBanner = viewModel::clearStudioBanner
                             )
                         }
                         composable(JarvisRoute.AUTOMATION_STUDIO.route) {
                             AutomationStudioScreen(
+                                state = state,
                                 onRunRoutine = { cmd ->
                                     viewModel.submitCommand(cmd)
                                     navigateTo(JarvisRoute.COMMAND_CENTER)
-                                }
+                                },
+                                onSaveWorkflow = viewModel::saveWorkflow,
+                                onToggleWorkflow = viewModel::toggleWorkflowEnabled,
+                                onDeleteWorkflow = viewModel::deleteWorkflow,
+                                onExportWorkflowsJson = viewModel::exportWorkflowsJson,
+                                onImportWorkflowsJson = viewModel::importWorkflowsJson,
+                                onDismissBanner = viewModel::clearStudioBanner
                             )
                         }
                         composable(JarvisRoute.SYSTEM_MONITOR.route) {
@@ -248,6 +268,12 @@ fun JarvisAppShell(
                                 state = state,
                                 onRefresh = viewModel::refreshDeviceState,
                                 onOpenPermission = viewModel::openPermissionById,
+                                onClearNotifications = viewModel::clearNotificationsBuffer,
+                                onAskAiAboutScreen = {
+                                    viewModel.askAiAboutCapturedScreen()
+                                    navigateTo(JarvisRoute.CONVERSATIONS)
+                                },
+                                onClearScreenSnapshot = viewModel::clearScreenSnapshot,
                                 onClearLogs = viewModel::clearActionLogs
                             )
                         }
@@ -257,6 +283,10 @@ fun JarvisAppShell(
                                 onSelectTheme = viewModel::setThemeMode,
                                 onSelectAccent = viewModel::setAccentPreset,
                                 onSelectAnimQuality = viewModel::setAnimationQuality,
+                                onSelectMode = viewModel::applyAssistantMode,
+                                onSelectPersonality = viewModel::setPersonality,
+                                onSaveBriefingConfig = viewModel::saveBriefingConfig,
+                                onToggleOverlay = viewModel::toggleFloatingOverlay,
                                 onSelectAiMode = viewModel::setPreferredAiMode,
                                 onToggleCloudEnabled = viewModel::setCloudEnabled,
                                 onSelectCloudProviderType = viewModel::setCloudProviderType,

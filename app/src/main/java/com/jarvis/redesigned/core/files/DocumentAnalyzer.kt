@@ -78,7 +78,6 @@ class DocumentAnalyzer @Inject constructor(
             }
         }
 
-        // Safely extract readable uncompressed text fragments if present inside PDF stream
         val rawSnippet = readAsciiFragments(uri, maxBytes = 128 * 1024)
         val words = rawSnippet.split(Regex("\\s+")).filter { it.length >= 2 }
 

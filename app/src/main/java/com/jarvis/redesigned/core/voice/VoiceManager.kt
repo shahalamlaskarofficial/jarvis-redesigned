@@ -196,7 +196,6 @@ class VoiceManager @Inject constructor(
         if (availability >= TextToSpeech.LANG_AVAILABLE) {
             engine.language = desiredLocale
         } else {
-            // Honest fallback if device lacks Assamese/Bengali/Hindi TTS pack
             engine.language = Locale.forLanguageTag("en-IN")
         }
 

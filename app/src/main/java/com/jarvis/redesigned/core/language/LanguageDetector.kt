@@ -48,7 +48,6 @@ enum class JarvisLanguage(
 
 object LanguageDetector {
 
-    // Assamese-exclusive Unicode letters: ৰ (U+09F0) and ৱ (U+09F1)
     private const val ASSAMESE_RA = '\u09F0'
     private const val ASSAMESE_WA = '\u09F1'
 
@@ -92,15 +91,10 @@ object LanguageDetector {
         return JarvisLanguage.ENGLISH
     }
 
-    /**
-     * Translates common Hindi, Assamese, and Bengali device control phrases
-     * into canonical Layer A commands so native device actions work 100% offline.
-     */
     fun normalizeToNativeCommand(input: String): String {
         val t = input.trim()
         val lower = t.lowercase(Locale.ROOT)
 
-        // Flashlight aliases (Hindi / Assamese / Bengali)
         val hasTorchWord = lower.contains("फ्लैशलाइट") || lower.contains("टॉर्च") ||
             lower.contains("টৰ্চ") || lower.contains("টর্চ") ||
             lower.contains("ফ্ল্যাশলাইট") || lower.contains("ফ্লেছলাইট")
@@ -112,12 +106,10 @@ object LanguageDetector {
             }
         }
 
-        // Diagnostics / Battery aliases
         if (lower.contains("बैटरी") || lower.contains("বেটাৰী") || lower.contains("ব্যাটারি")) {
             return "battery"
         }
 
-        // Time aliases
         if (lower.contains("कितने बजे") || lower.contains("समय क्या") ||
             lower.contains("সময় কিমান") || lower.contains("এতিয়া কিমান বাজিছে") ||
             lower.contains("কটা বাজে") || lower.contains("সময় কত")
@@ -125,7 +117,6 @@ object LanguageDetector {
             return "time"
         }
 
-        // Volume aliases
         val hasVolWord = lower.contains("आवाज") || lower.contains("वॉल्यूम") ||
             lower.contains("ভলিউম") || lower.contains("শব্দ") || lower.contains("আওয়াজ")
         if (hasVolWord) {
@@ -137,7 +128,6 @@ object LanguageDetector {
             }
         }
 
-        // Wi-Fi / Bluetooth aliases
         if (lower.contains("वाई-फाई") || lower.contains("वाईफाई") || lower.contains("ৱাই-ফাই") || lower.contains("ওয়াই-ফাই")) {
             return "open wifi"
         }
@@ -145,7 +135,6 @@ object LanguageDetector {
             return "open bluetooth"
         }
 
-        // Open app aliases: "<App> खोलो" / "<App> খোলা" / "<App> খোলো"
         val suffixOpen = Regex("^(.+?)\\s+(?:खोलो|खोलें|খোলা|খোলক|খোলো|খুলুন)$")
         suffixOpen.matchEntire(t)?.let { match ->
             return "open ${match.groupValues[1].trim()}"

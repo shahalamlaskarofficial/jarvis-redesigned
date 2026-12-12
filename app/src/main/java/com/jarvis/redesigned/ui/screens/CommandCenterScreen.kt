@@ -1,6 +1,7 @@
 package com.jarvis.redesigned.ui.screens
 
 import android.Manifest
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -23,19 +24,26 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RemoveRedEye
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.jarvis.redesigned.data.preferences.AssistantMode
 import com.jarvis.redesigned.ui.components.GlassActionPill
 import com.jarvis.redesigned.ui.components.GlassCard
 import com.jarvis.redesigned.ui.components.HolographicCore
@@ -71,6 +80,12 @@ fun CommandCenterScreen(
     onToggleVoice: () -> Unit,
     onStopSpeaking: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onSelectMode: (AssistantMode) -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
+    onAnalyzeDocument: (Uri) -> Unit,
+    onAskAiAboutDocument: () -> Unit,
+    onClearDocument: () -> Unit,
+    onConfirmWorkflowStep: (Boolean) -> Unit,
     onApproveCloudConsent: (Boolean) -> Unit,
     onDismissCloudConsent: () -> Unit,
     onApproveActionProposal: () -> Unit,
@@ -92,6 +107,12 @@ fun CommandCenterScreen(
             if (pendingMicAction == "WAKE") onToggleWakeWord(true) else onToggleVoice()
         }
         pendingMicAction = ""
+    }
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onAnalyzeDocument(uri)
     }
 
     val hasMicPerm = state.permissions.firstOrNull { it.id == "RECORD_AUDIO" }?.isGranted == true
@@ -130,13 +151,18 @@ fun CommandCenterScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Active Provider, Network & Language Status
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     StatusPill(
                         text = state.activeEngineSummary,
                         dotColor = if (state.settings.emergencyDisableActive) colors.danger else colors.accent
+                    )
+                }
+                item {
+                    StatusPill(
+                        text = "MODE: ${state.settings.assistantMode.displayName.uppercase()}",
+                        dotColor = colors.accentSecondary
                     )
                 }
                 item {
@@ -148,13 +174,12 @@ fun CommandCenterScreen(
                 item {
                     StatusPill(
                         text = "LANG: ${state.lastDetectedLanguage.code}",
-                        dotColor = colors.accentSecondary
+                        dotColor = colors.accent
                     )
                 }
             }
         }
 
-        // Holographic Core + Live Voice Bar
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,7 +201,7 @@ fun CommandCenterScreen(
                     val subText = when {
                         state.voiceState.partialTranscript.isNotBlank() -> "\"${state.voiceState.partialTranscript}\""
                         state.voiceState.voiceStatusMessage != null -> state.voiceState.voiceStatusMessage
-                        else -> "Tap Core to Speak · EN / HI / AS / BN"
+                        else -> "${state.settings.personality.displayName} · Tap Core to Speak"
                     }
                     Text(
                         text = subText,
@@ -185,36 +210,103 @@ fun CommandCenterScreen(
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassActionPill(
-                            label = if (state.voiceState.isListening) "Stop Mic" else "Speak",
-                            icon = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                            highlight = state.voiceState.isListening,
-                            onClick = { triggerVoiceSafely() }
-                        )
-                        GlassActionPill(
-                            label = if (state.voiceState.wakeWordActive) "Wake ON" else "Wake OFF",
-                            icon = Icons.Rounded.Hearing,
-                            highlight = state.voiceState.wakeWordActive,
-                            onClick = { triggerWakeWordSafely() }
-                        )
-                        if (state.voiceState.isSpeaking) {
+                        item {
                             GlassActionPill(
-                                label = "Mute",
-                                icon = Icons.Rounded.Stop,
-                                highlight = true,
-                                onClick = onStopSpeaking
+                                label = if (state.voiceState.isListening) "Stop Mic" else "Speak",
+                                icon = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                highlight = state.voiceState.isListening,
+                                onClick = { triggerVoiceSafely() }
                             )
+                        }
+                        item {
+                            GlassActionPill(
+                                label = if (state.voiceState.wakeWordActive) "Wake ON" else "Wake OFF",
+                                icon = Icons.Rounded.Hearing,
+                                highlight = state.voiceState.wakeWordActive,
+                                onClick = { triggerWakeWordSafely() }
+                            )
+                        }
+                        item {
+                            GlassActionPill(
+                                label = if (state.overlayRunning) "Orb ON" else "Floating Orb",
+                                icon = Icons.Rounded.Layers,
+                                highlight = state.overlayRunning,
+                                onClick = { onToggleOverlay(!state.overlayRunning) }
+                            )
+                        }
+                        if (state.voiceState.isSpeaking) {
+                            item {
+                                GlassActionPill(
+                                    label = "Mute",
+                                    icon = Icons.Rounded.Stop,
+                                    highlight = true,
+                                    onClick = onStopSpeaking
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Explicit Cloud API Consent Gate
+        item {
+            SectionHeader(title = "Context Modes")
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AssistantMode.entries) { mode ->
+                    GlassActionPill(
+                        label = mode.displayName,
+                        icon = if (state.settings.assistantMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                        highlight = state.settings.assistantMode == mode,
+                        onClick = { onSelectMode(mode) }
+                    )
+                }
+            }
+        }
+
+        state.pendingWorkflowConfirmation?.let { pending ->
+            val nextStep = pending.remainingSteps.firstOrNull()
+            if (nextStep != null) {
+                item {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = colors.warning
+                    ) {
+                        SectionHeader(
+                            title = "Workflow Confirmation Required",
+                            subtitle = pending.workflowName
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Confirm executing next step: \"${nextStep.actionCommand}\"?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onConfirmWorkflowStep(true) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Run Step")
+                            }
+                            OutlinedButton(
+                                onClick = { onConfirmWorkflowStep(false) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Skip Step")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         state.pendingCloudConsent?.let { consent ->
             item {
                 GlassCard(
@@ -228,7 +320,7 @@ fun CommandCenterScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (consent.isFreeTierDeclared) {
-                            "This request will be sent online to your configured free-tier cloud provider. Free quotas may change—confirm before sending."
+                            "This request will be sent online to your configured free-tier cloud provider. Confirm before sending."
                         } else {
                             "Warning: This custom provider is NOT marked as free-tier and may incur API charges. Confirm before sending."
                         },
@@ -262,7 +354,6 @@ fun CommandCenterScreen(
             }
         }
 
-        // Safe Cloud Action Proposal Approval Card
         state.pendingActionProposal?.let { proposed ->
             item {
                 GlassCard(
@@ -303,7 +394,44 @@ fun CommandCenterScreen(
             }
         }
 
-        // Live Output Feedback Card
+        state.analyzedDocument?.let { doc ->
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = colors.accentSecondary
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionHeader(
+                            title = "Document Inspector",
+                            subtitle = "${doc.fileName} · ${doc.formatLabel} · ${doc.fileSizeKb} KB"
+                        )
+                        IconButton(onClick = onClearDocument) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.textSecondary)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = doc.offlineSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onAskAiAboutDocument,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Analyze with AI")
+                    }
+                }
+            }
+        }
+
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -341,7 +469,6 @@ fun CommandCenterScreen(
             }
         }
 
-        // Direct Command & Chat Bar
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -357,7 +484,7 @@ fun CommandCenterScreen(
                         modifier = Modifier.weight(1f),
                         placeholder = {
                             Text(
-                                "Ask JARVIS or run command...",
+                                "Say \"good morning\", command, or ask...",
                                 color = colors.textSecondary
                             )
                         },
@@ -391,7 +518,45 @@ fun CommandCenterScreen(
             }
         }
 
-        // Quick Native Hardware Controls
+        item {
+            SectionHeader(
+                title = "Context & Intelligence Tools",
+                subtitle = "Briefing, document reader, authorized screen & smart alerts"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    GlassActionPill(
+                        label = "Daily Briefing",
+                        icon = Icons.Rounded.WbSunny,
+                        highlight = true,
+                        onClick = { onExecuteCommand("daily briefing") }
+                    )
+                }
+                item {
+                    GlassActionPill(
+                        label = "Analyze File",
+                        icon = Icons.Rounded.Description,
+                        onClick = { documentPickerLauncher.launch(arrayOf("*/*")) }
+                    )
+                }
+                item {
+                    GlassActionPill(
+                        label = "Read Screen",
+                        icon = Icons.Rounded.RemoveRedEye,
+                        onClick = { onExecuteCommand("analyze screen") }
+                    )
+                }
+                item {
+                    GlassActionPill(
+                        label = "Alerts (${state.smartNotifications.size})",
+                        icon = Icons.Rounded.Notifications,
+                        onClick = { onExecuteCommand("read notifications") }
+                    )
+                }
+            }
+        }
+
         item {
             SectionHeader(
                 title = "Instant Native Controls",
@@ -444,8 +609,9 @@ fun CommandCenterScreen(
             }
         }
 
-        // Module Shortcuts
         item {
+            val enabledSkills = state.installedSkills.count { it.enabled }
+            val enabledWorkflows = state.workflows.count { it.enabled }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -466,7 +632,7 @@ fun CommandCenterScreen(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "7 Native Active",
+                        text = "$enabledSkills Active · Sandboxed",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -487,7 +653,7 @@ fun CommandCenterScreen(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Quick Routines",
+                        text = "$enabledWorkflows Custom Workflows",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )

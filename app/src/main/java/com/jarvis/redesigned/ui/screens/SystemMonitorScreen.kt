@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
@@ -26,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,6 +48,9 @@ fun SystemMonitorScreen(
     state: JarvisUiState,
     onRefresh: () -> Unit,
     onOpenPermission: (String) -> Unit,
+    onClearNotifications: () -> Unit,
+    onAskAiAboutScreen: () -> Unit,
+    onClearScreenSnapshot: () -> Unit,
     onClearLogs: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
@@ -172,6 +177,94 @@ fun SystemMonitorScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SectionHeader(
+                    title = "Smart Notifications Buffer",
+                    subtitle = "${state.smartNotifications.size} in-memory alert(s) · OTPs redacted"
+                )
+                if (state.smartNotifications.isNotEmpty()) {
+                    GlassActionPill(
+                        label = "Clear",
+                        icon = Icons.Rounded.Delete,
+                        onClick = onClearNotifications
+                    )
+                }
+            }
+        }
+
+        if (state.smartNotifications.isEmpty()) {
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "No captured alerts. Enable Smart Notification Access above to include active notifications in your Daily Briefing.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        } else {
+            items(state.smartNotifications.take(6), key = { it.key }) { item ->
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, padding = PaddingValues(12.dp)) {
+                    Text(
+                        text = "${item.appPackage.substringAfterLast('.').uppercase()} · ${item.title}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent
+                    )
+                    Text(
+                        text = item.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionHeader(
+                title = "Authorized Screen Understanding",
+                subtitle = "On-demand only · password fields strictly excluded"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                val snap = state.screenSnapshot
+                if (snap.extractedText.isBlank()) {
+                    Text(
+                        text = "No external screen captured yet. Grant Screen Understanding above, open an app, and trigger Read Screen via the Floating Orb or Command Center.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                } else {
+                    Text(
+                        text = "Source App: ${snap.packageName.substringAfterLast('.')}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = snap.extractedText.take(360),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onAskAiAboutScreen, shape = RoundedCornerShape(10.dp)) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ask AI About Screen")
+                        }
+                        OutlinedButton(onClick = onClearScreenSnapshot, shape = RoundedCornerShape(10.dp)) {
+                            Text("Clear")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionHeader(
                     title = "Action Audit Log",
                     subtitle = "${state.actionLogs.size} recorded commands"
                 )
@@ -189,7 +282,7 @@ fun SystemMonitorScreen(
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "No actions executed yet. Every native command, AI route, and consent check will appear here.",
+                        text = "No actions executed yet. Every native command, workflow, AI route, and consent check will appear here.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )

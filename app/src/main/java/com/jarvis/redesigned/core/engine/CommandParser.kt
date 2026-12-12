@@ -3,10 +3,6 @@ package com.jarvis.redesigned.core.engine
 import com.jarvis.redesigned.core.language.LanguageDetector
 import java.util.Locale
 
-/**
- * Pure Kotlin deterministic parser for Layer A native commands.
- * Supports English, Hindi, Assamese, and Bengali aliases offline with zero LLM latency.
- */
 object CommandParser {
 
     private val openAppRegex = Regex("^(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
@@ -45,7 +41,6 @@ object CommandParser {
             return ParsedCommand.Help
         }
 
-        // Memory shortcuts
         rememberRegex.matchEntire(text)?.let { m ->
             return ParsedCommand.RememberFact(
                 key = m.groupValues[1].trim(),
@@ -53,12 +48,10 @@ object CommandParser {
             )
         }
 
-        // Flashlight
         if (flashlightOnRegex.matches(lower)) return ParsedCommand.Flashlight(turnOn = true)
         if (flashlightOffRegex.matches(lower)) return ParsedCommand.Flashlight(turnOn = false)
         if (flashlightToggleRegex.matches(lower)) return ParsedCommand.Flashlight(turnOn = null)
 
-        // Timers
         timerRegex.find(text)?.let { m ->
             val value = m.groupValues[1].toIntOrNull() ?: 0
             val unit = m.groupValues[2].lowercase(Locale.ROOT)
@@ -71,7 +64,6 @@ object CommandParser {
             if (seconds > 0) return ParsedCommand.SetTimer(seconds, label)
         }
 
-        // Alarms
         alarmRegex.find(text)?.let { m ->
             var hour = m.groupValues[1].toIntOrNull() ?: -1
             val minute = m.groupValues[2].toIntOrNull() ?: 0
@@ -84,7 +76,6 @@ object CommandParser {
             }
         }
 
-        // Volume
         if (lower.contains("volume")) {
             volumeSetRegex.matchEntire(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { pct ->
                 return ParsedCommand.Volume(VolumeAction.SET_PERCENT, pct.coerceIn(0, 100))
@@ -98,7 +89,6 @@ object CommandParser {
             }
         }
 
-        // Brightness
         if (lower.contains("brightness")) {
             brightnessSetRegex.matchEntire(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { pct ->
                 return ParsedCommand.Brightness(pct.coerceIn(5, 100))
@@ -108,7 +98,6 @@ object CommandParser {
             if (lower.contains("half") || lower.contains("medium")) return ParsedCommand.Brightness(50)
         }
 
-        // System panels
         if (lower.contains("wi-fi") || lower.contains("wifi")) {
             return ParsedCommand.OpenSystemPanel(SystemPanel.WIFI)
         }
@@ -119,7 +108,6 @@ object CommandParser {
             return ParsedCommand.OpenSystemPanel(SystemPanel.SETTINGS)
         }
 
-        // Diagnostics & Clock
         if (lower.contains("battery") || lower.contains("system status") || lower.contains("diagnostics") || lower.contains("ram")) {
             return ParsedCommand.SystemDiagnostics
         }
@@ -127,12 +115,10 @@ object CommandParser {
             return ParsedCommand.TimeAndDate
         }
 
-        // Open installed app
         openAppRegex.matchEntire(text)?.let { m ->
             return ParsedCommand.OpenApp(m.groupValues[1].trim())
         }
 
-        // Memory recall check
         recallRegex.matchEntire(text)?.let { m ->
             return ParsedCommand.RecallFact(m.groupValues[1].trim())
         }

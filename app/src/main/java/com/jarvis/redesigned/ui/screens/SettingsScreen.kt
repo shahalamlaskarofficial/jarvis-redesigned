@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
@@ -58,6 +59,8 @@ import com.jarvis.redesigned.core.ai.ModelTransferState
 import com.jarvis.redesigned.core.language.JarvisLanguage
 import com.jarvis.redesigned.data.preferences.AccentPreset
 import com.jarvis.redesigned.data.preferences.AnimationQuality
+import com.jarvis.redesigned.data.preferences.AssistantMode
+import com.jarvis.redesigned.data.preferences.AssistantPersonality
 import com.jarvis.redesigned.data.preferences.CloudProviderType
 import com.jarvis.redesigned.data.preferences.PreferredAiMode
 import com.jarvis.redesigned.data.preferences.ThemeMode
@@ -73,6 +76,10 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectAccent: (AccentPreset) -> Unit,
     onSelectAnimQuality: (AnimationQuality) -> Unit,
+    onSelectMode: (AssistantMode) -> Unit,
+    onSelectPersonality: (AssistantPersonality) -> Unit,
+    onSaveBriefingConfig: (String, Boolean) -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
     onSelectAiMode: (PreferredAiMode) -> Unit,
     onToggleCloudEnabled: (Boolean) -> Unit,
     onSelectCloudProviderType: (CloudProviderType) -> Unit,
@@ -94,7 +101,9 @@ fun SettingsScreen(
     val colors = LocalJarvisColors.current
     val s = state.settings
 
-    // Local editable form state synced with persisted preferences
+    var briefingCityInput by remember(s.briefingCity) { mutableStateOf(s.briefingCity) }
+    var briefingScheduled by remember(s.dailyBriefingScheduled) { mutableStateOf(s.dailyBriefingScheduled) }
+
     var geminiKeyInput by remember(s.geminiApiKey) { mutableStateOf(s.geminiApiKey) }
     var geminiModelInput by remember(s.selectedCloudModel) { mutableStateOf(s.selectedCloudModel) }
     var showGeminiKey by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +138,101 @@ fun SettingsScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Voice & Multilingual Settings
+        item {
+            SectionHeader(
+                title = "Personality, Modes & Daily Briefing",
+                subtitle = "Customize JARVIS tone, context profiles, weather briefing & floating orb"
+            )
+        }
+
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text("Assistant Personality", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AssistantPersonality.entries) { p ->
+                        GlassActionPill(
+                            label = p.displayName,
+                            icon = if (s.personality == p) Icons.Rounded.CheckCircle else Icons.Rounded.Psychology,
+                            highlight = s.personality == p,
+                            onClick = { onSelectPersonality(p) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Active Context Mode", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AssistantMode.entries) { mode ->
+                        GlassActionPill(
+                            label = mode.displayName,
+                            icon = if (s.assistantMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                            highlight = s.assistantMode == mode,
+                            onClick = { onSelectMode(mode) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = colors.glassBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Floating Assistant Bubble",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Draggable quick-access J orb over other apps (requires Overlay permission).",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                    Switch(checked = state.overlayRunning, onCheckedChange = onToggleOverlay)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = colors.glassBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = briefingCityInput,
+                    onValueChange = { briefingCityInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Briefing City (Keyless Free Open-Meteo Weather)") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Schedule Daily Briefing Reminder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                    Switch(checked = briefingScheduled, onCheckedChange = { briefingScheduled = it })
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = { onSaveBriefingConfig(briefingCityInput, briefingScheduled) },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Save Briefing Settings")
+                }
+            }
+        }
+
         item {
             SectionHeader(
                 title = "Voice & Multilingual Engine",
@@ -210,7 +313,6 @@ fun SettingsScreen(
             }
         }
 
-        // Layer B — On-Device Local AI (LiteRT / MediaPipe)
         item {
             SectionHeader(
                 title = "Layer B · On-Device Local AI (LiteRT)",
@@ -328,24 +430,9 @@ fun SettingsScreen(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = colors.glassBorder)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Recommended Compatible Models", style = MaterialTheme.typography.labelMedium, color = colors.accent)
-                Spacer(modifier = Modifier.height(4.dp))
-                state.recommendedModels.forEach { entry ->
-                    Text(
-                        text = "• ${entry.displayName} (${entry.minRamGb}GB+ RAM) — ${entry.description}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
-                }
             }
         }
 
-        // Layer C — Free-First AI Routing & Optional Cloud Providers
         item {
             SectionHeader(
                 title = "Layer C · Free-First Routing & Cloud AI",
@@ -539,7 +626,6 @@ fun SettingsScreen(
             }
         }
 
-        // Appearance & Interface
         item {
             SectionHeader(
                 title = "Interface & Holographic Core",
@@ -592,7 +678,6 @@ fun SettingsScreen(
             }
         }
 
-        // Safety & Autonomy Controls
         item {
             SectionHeader(
                 title = "Autonomy & Emergency Control",
@@ -643,7 +728,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Immediately halts command execution, voice, and wake-word.",
+                            text = "Immediately halts commands, workflows, voice, wake-word, and overlay.",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary
                         )
@@ -657,7 +742,6 @@ fun SettingsScreen(
             }
         }
 
-        // Build & Developer Info
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SectionHeader(title = "Build & Developer")

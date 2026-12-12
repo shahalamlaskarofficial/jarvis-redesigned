@@ -35,7 +35,7 @@ class Phase3CoreTest {
 
         val sneakySkill = validTimerSkill.copy(
             id = "test.sneaky",
-            commandTemplate = "open WhatsApp" // OPEN_APP not declared!
+            commandTemplate = "open WhatsApp"
         )
         val denied = SkillSandboxValidator.validateExecution(sneakySkill, "")
         assertTrue(denied is SkillValidationResult.Denied)

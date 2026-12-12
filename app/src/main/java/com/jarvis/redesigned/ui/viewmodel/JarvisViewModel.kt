@@ -11,12 +11,29 @@ import com.jarvis.redesigned.core.ai.LocalModelManager
 import com.jarvis.redesigned.core.ai.ModelCatalogEntry
 import com.jarvis.redesigned.core.ai.ModelTransferState
 import com.jarvis.redesigned.core.ai.RouterOutcome
+import com.jarvis.redesigned.core.automation.PendingWorkflowContinuation
+import com.jarvis.redesigned.core.automation.WorkflowCodec
+import com.jarvis.redesigned.core.automation.WorkflowEngine
+import com.jarvis.redesigned.core.automation.WorkflowRunOutcome
+import com.jarvis.redesigned.core.automation.WorkflowStep
+import com.jarvis.redesigned.core.briefing.DailyBriefingEngine
 import com.jarvis.redesigned.core.engine.CommandResult
 import com.jarvis.redesigned.core.engine.ExecutionLayer
 import com.jarvis.redesigned.core.engine.NativeCommandEngine
+import com.jarvis.redesigned.core.files.AnalyzedDocument
+import com.jarvis.redesigned.core.files.DocumentAnalyzer
 import com.jarvis.redesigned.core.language.JarvisLanguage
+import com.jarvis.redesigned.core.modes.ContextModeManager
+import com.jarvis.redesigned.core.notifications.NotificationStore
+import com.jarvis.redesigned.core.notifications.SmartNotificationItem
+import com.jarvis.redesigned.core.overlay.JarvisOverlayService
+import com.jarvis.redesigned.core.overlay.OverlayStateStore
 import com.jarvis.redesigned.core.permissions.PermissionManager
 import com.jarvis.redesigned.core.permissions.PermissionStatusItem
+import com.jarvis.redesigned.core.screen.ScreenContextSnapshot
+import com.jarvis.redesigned.core.screen.ScreenContextStore
+import com.jarvis.redesigned.core.skills.SkillRegistry
+import com.jarvis.redesigned.core.skills.SkillSandboxValidator
 import com.jarvis.redesigned.core.telemetry.DeviceTelemetry
 import com.jarvis.redesigned.core.telemetry.DeviceTelemetryProvider
 import com.jarvis.redesigned.core.voice.JarvisVoiceService
@@ -26,11 +43,17 @@ import com.jarvis.redesigned.core.voice.VoiceUiState
 import com.jarvis.redesigned.data.local.dao.ActionLogDao
 import com.jarvis.redesigned.data.local.dao.MemoryDao
 import com.jarvis.redesigned.data.local.dao.MessageDao
+import com.jarvis.redesigned.data.local.dao.SkillDao
+import com.jarvis.redesigned.data.local.dao.WorkflowDao
 import com.jarvis.redesigned.data.local.entity.ActionLogEntity
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
 import com.jarvis.redesigned.data.local.entity.MessageEntity
+import com.jarvis.redesigned.data.local.entity.SkillEntity
+import com.jarvis.redesigned.data.local.entity.WorkflowEntity
 import com.jarvis.redesigned.data.preferences.AccentPreset
 import com.jarvis.redesigned.data.preferences.AnimationQuality
+import com.jarvis.redesigned.data.preferences.AssistantMode
+import com.jarvis.redesigned.data.preferences.AssistantPersonality
 import com.jarvis.redesigned.data.preferences.CloudProviderType
 import com.jarvis.redesigned.data.preferences.JarvisPreferences
 import com.jarvis.redesigned.data.preferences.JarvisSettings
@@ -58,17 +81,27 @@ data class JarvisUiState(
     val actionLogs: List<ActionLogEntity> = emptyList(),
     val memorySearchQuery: String = "",
     val isProcessing: Boolean = false,
-    val latestReply: String = "3-Layer Free-First Core standing by. Speak, type a native command, or configure Local/Cloud AI in Settings.",
+    val latestReply: String = "JARVIS Core online. Speak, run a workflow, or tap Daily Briefing.",
     val pendingPermissionId: String? = null,
-    // Phase 2 AI & Voice states
+    // Phase 2
     val voiceState: VoiceUiState = VoiceUiState(),
     val installedLocalModels: List<InstalledLocalModel> = emptyList(),
     val recommendedModels: List<ModelCatalogEntry> = emptyList(),
     val modelTransferState: ModelTransferState = ModelTransferState.Idle,
     val pendingCloudConsent: RouterOutcome.NeedsCloudConsent? = null,
     val pendingActionProposal: String? = null,
-    val activeProviderBadge: String = "NATIVE ENGINE · OFFLINE READY",
-    val lastDetectedLanguage: JarvisLanguage = JarvisLanguage.ENGLISH
+    val activeProviderBadge: String = "LAYER A · NATIVE ENGINE",
+    val lastDetectedLanguage: JarvisLanguage = JarvisLanguage.ENGLISH,
+    // Phase 3
+    val workflows: List<WorkflowEntity> = emptyList(),
+    val installedSkills: List<SkillEntity> = emptyList(),
+    val marketplaceCatalog: List<SkillEntity> = emptyList(),
+    val smartNotifications: List<SmartNotificationItem> = emptyList(),
+    val screenSnapshot: ScreenContextSnapshot = ScreenContextSnapshot(),
+    val overlayRunning: Boolean = false,
+    val analyzedDocument: AnalyzedDocument? = null,
+    val pendingWorkflowConfirmation: PendingWorkflowContinuation? = null,
+    val studioStatusBanner: String? = null
 ) {
     val coreVisualState: CoreVisualState
         get() = when {
@@ -86,6 +119,7 @@ data class JarvisUiState(
             isProcessing -> "THINKING"
             voiceState.isSpeaking -> "SPEAKING"
             voiceState.wakeWordActive -> "WAKE READY"
+            settings.assistantMode != AssistantMode.STANDARD -> settings.assistantMode.displayName.uppercase()
             else -> "READY"
         }
 
@@ -107,11 +141,18 @@ class JarvisViewModel @Inject constructor(
     private val localLlmProvider: LocalLlmProvider,
     private val voiceManager: VoiceManager,
     private val voiceCommandBus: VoiceCommandBus,
+    private val workflowEngine: WorkflowEngine,
+    private val skillRegistry: SkillRegistry,
+    private val dailyBriefingEngine: DailyBriefingEngine,
+    private val contextModeManager: ContextModeManager,
+    private val documentAnalyzer: DocumentAnalyzer,
     private val permissionManager: PermissionManager,
     private val telemetryProvider: DeviceTelemetryProvider,
     private val messageDao: MessageDao,
     private val memoryDao: MemoryDao,
-    private val actionLogDao: ActionLogDao
+    private val actionLogDao: ActionLogDao,
+    private val workflowDao: WorkflowDao,
+    private val skillDao: SkillDao
 ) : ViewModel() {
 
     private val memoryQueryFlow = MutableStateFlow("")
@@ -119,7 +160,7 @@ class JarvisViewModel @Inject constructor(
     private val permissionsFlow = MutableStateFlow(permissionManager.getAllStatuses())
     private val isProcessingFlow = MutableStateFlow(false)
     private val latestReplyFlow = MutableStateFlow(
-        "3-Layer Free-First Core standing by. Speak, type a native command, or configure Local/Cloud AI in Settings."
+        "JARVIS Core online. Speak, run a workflow, or tap Daily Briefing."
     )
     private val pendingPermissionFlow = MutableStateFlow<String?>(null)
     private val installedModelsFlow = MutableStateFlow(localModelManager.listInstalledModels())
@@ -127,6 +168,10 @@ class JarvisViewModel @Inject constructor(
     private val pendingActionProposalFlow = MutableStateFlow<String?>(null)
     private val activeProviderBadgeFlow = MutableStateFlow("LAYER A · NATIVE ENGINE")
     private val lastLanguageFlow = MutableStateFlow(JarvisLanguage.ENGLISH)
+
+    private val analyzedDocumentFlow = MutableStateFlow<AnalyzedDocument?>(null)
+    private val pendingWorkflowFlow = MutableStateFlow<PendingWorkflowContinuation?>(null)
+    private val studioBannerFlow = MutableStateFlow<String?>(null)
 
     private val filteredMemoriesFlow = memoryQueryFlow.flatMapLatest { query ->
         if (query.isBlank()) memoryDao.observeAll() else memoryDao.search(query.trim())
@@ -170,17 +215,37 @@ class JarvisViewModel @Inject constructor(
     private val aiGateBundleFlow = combine(
         pendingCloudConsentFlow,
         pendingActionProposalFlow,
-        activeProviderBadgeFlow
-    ) { consent, proposal, badge ->
-        AiGateBundle(consent, proposal, badge)
+        activeProviderBadgeFlow,
+        pendingWorkflowFlow,
+        studioBannerFlow
+    ) { consent, proposal, badge, pendingWf, banner ->
+        AiGateBundle(consent, proposal, badge, pendingWf, banner)
+    }
+
+    private val phase3StorageBundleFlow = combine(
+        workflowDao.observeAll(),
+        skillDao.observeAll(),
+        NotificationStore.items,
+        ScreenContextStore.snapshot,
+        OverlayStateStore.isRunning
+    ) { workflows, skills, notifications, screenSnap, overlayRunning ->
+        Phase3StorageBundle(workflows, skills, notifications, screenSnap, overlayRunning)
+    }
+
+    private val phase3BundleFlow = combine(
+        phase3StorageBundleFlow,
+        analyzedDocumentFlow
+    ) { storage, doc ->
+        Phase3FullBundle(storage, doc)
     }
 
     val uiState: StateFlow<JarvisUiState> = combine(
         dataBundleFlow,
         statusBundleFlow,
         voiceAndModelBundleFlow,
-        aiGateBundleFlow
-    ) { data, status, vm, gate ->
+        aiGateBundleFlow,
+        phase3BundleFlow
+    ) { data, status, vm, gate, p3 ->
         JarvisUiState(
             settings = data.settings,
             telemetry = status.telemetry,
@@ -199,7 +264,16 @@ class JarvisViewModel @Inject constructor(
             pendingCloudConsent = gate.consent,
             pendingActionProposal = gate.proposal,
             activeProviderBadge = gate.providerBadge,
-            lastDetectedLanguage = vm.detectedLanguage
+            lastDetectedLanguage = vm.detectedLanguage,
+            workflows = p3.storage.workflows,
+            installedSkills = p3.storage.skills,
+            marketplaceCatalog = skillRegistry.marketplaceCatalog,
+            smartNotifications = p3.storage.notifications,
+            screenSnapshot = p3.storage.screenSnapshot,
+            overlayRunning = p3.storage.overlayRunning,
+            analyzedDocument = p3.document,
+            pendingWorkflowConfirmation = gate.pendingWorkflow,
+            studioStatusBanner = gate.studioBanner
         )
     }.stateIn(
         scope = viewModelScope,
@@ -208,11 +282,16 @@ class JarvisViewModel @Inject constructor(
             telemetry = telemetryProvider.snapshot(),
             permissions = permissionManager.getAllStatuses(),
             installedLocalModels = localModelManager.listInstalledModels(),
-            recommendedModels = localModelManager.recommendedCatalog
+            recommendedModels = localModelManager.recommendedCatalog,
+            marketplaceCatalog = skillRegistry.marketplaceCatalog
         )
     )
 
     init {
+        viewModelScope.launch {
+            workflowEngine.ensureDefaultWorkflows()
+            skillRegistry.ensureSeeded()
+        }
         viewModelScope.launch {
             voiceCommandBus.incomingVoiceCommands.collect { spokenCommand ->
                 submitCommand(spokenCommand)
@@ -257,6 +336,7 @@ class JarvisViewModel @Inject constructor(
                 pendingPermissionFlow.value = null
                 pendingCloudConsentFlow.value = null
                 pendingActionProposalFlow.value = null
+                pendingWorkflowFlow.value = null
                 messageDao.insert(
                     MessageEntity(
                         isFromUser = false,
@@ -281,6 +361,7 @@ class JarvisViewModel @Inject constructor(
             pendingPermissionFlow.value = null
             pendingCloudConsentFlow.value = null
             pendingActionProposalFlow.value = null
+            pendingWorkflowFlow.value = null
 
             when (val outcome = aiRouter.route(trimmed, cloudConsentApprovedForCall)) {
                 is RouterOutcome.NativeHandled -> {
@@ -300,7 +381,10 @@ class JarvisViewModel @Inject constructor(
                         append(outcome.text)
                     }
                     latestReplyFlow.value = displayText
-                    pendingActionProposalFlow.value = outcome.proposedCommand
+                    pendingWorkflowFlow.value = outcome.pendingWorkflowConfirmation
+                    if (outcome.pendingWorkflowConfirmation == null) {
+                        pendingActionProposalFlow.value = outcome.proposedCommand
+                    }
 
                     messageDao.insert(
                         MessageEntity(
@@ -315,12 +399,12 @@ class JarvisViewModel @Inject constructor(
                         ActionLogEntity(
                             commandInput = trimmed,
                             actionType = "${outcome.layer.name}_RESPONSE",
-                            status = "SUCCESS",
+                            status = if (outcome.pendingWorkflowConfirmation != null) "NEEDS_CONFIRMATION" else "SUCCESS",
                             detail = "${outcome.providerName} · ${outcome.modelName} (${outcome.detectedLanguage.code})"
                         )
                     )
 
-                    if (currentSettings.ttsAutoSpeak) {
+                    if (currentSettings.ttsAutoSpeak && outcome.pendingWorkflowConfirmation == null) {
                         voiceManager.speak(outcome.text, outcome.detectedLanguage)
                     }
                 }
@@ -424,7 +508,251 @@ class JarvisViewModel @Inject constructor(
         }
     }
 
-    // Cloud Consent Actions
+    fun confirmWorkflowStep(approve: Boolean) {
+        val pending = pendingWorkflowFlow.value ?: return
+        pendingWorkflowFlow.value = null
+        viewModelScope.launch {
+            isProcessingFlow.value = true
+            val isOffline = !telemetryProvider.snapshot().isOnline
+            when (val res = workflowEngine.resumeAfterConfirmation(pending, approve) { stepCmd ->
+                aiRouter.executeAtomicStep(stepCmd)
+            }) {
+                is WorkflowRunOutcome.Completed -> {
+                    latestReplyFlow.value = res.summary
+                    messageDao.insert(
+                        MessageEntity(
+                            isFromUser = false,
+                            content = res.summary,
+                            executionLayer = ExecutionLayer.NATIVE.name,
+                            providerName = "Automation Studio (${res.workflowName})",
+                            isOffline = isOffline
+                        )
+                    )
+                    actionLogDao.insert(
+                        ActionLogEntity(
+                            commandInput = res.workflowName,
+                            actionType = "WORKFLOW_RESUMED",
+                            status = "SUCCESS",
+                            detail = if (approve) "Approved step & completed" else "Skipped step & completed"
+                        )
+                    )
+                }
+                is WorkflowRunOutcome.NeedsStepConfirmation -> {
+                    pendingWorkflowFlow.value = res.pending
+                    latestReplyFlow.value = "Workflow \"${res.pending.workflowName}\" paused before step: \"${res.stepToConfirm.actionCommand}\"."
+                }
+                is WorkflowRunOutcome.ConditionNotMet -> {
+                    latestReplyFlow.value = res.reason
+                }
+            }
+            isProcessingFlow.value = false
+            refreshDeviceState()
+        }
+    }
+
+    fun saveWorkflow(
+        id: Long,
+        name: String,
+        triggerPhrase: String,
+        triggerMode: String,
+        conditionCode: String,
+        steps: List<WorkflowStep>
+    ) {
+        if (name.isBlank() || triggerPhrase.isBlank() || steps.isEmpty()) return
+        viewModelScope.launch {
+            workflowDao.upsert(
+                WorkflowEntity(
+                    id = id,
+                    name = name.trim(),
+                    triggerPhrase = triggerPhrase.trim(),
+                    triggerMode = triggerMode,
+                    conditionRule = conditionCode,
+                    stepsJson = WorkflowCodec.encodeSteps(steps),
+                    enabled = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            studioBannerFlow.value = "Saved workflow \"${name.trim()}\"."
+        }
+    }
+
+    fun toggleWorkflowEnabled(workflow: WorkflowEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            workflowDao.upsert(workflow.copy(enabled = enabled, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteWorkflow(workflow: WorkflowEntity) {
+        viewModelScope.launch {
+            workflowDao.delete(workflow)
+            studioBannerFlow.value = "Deleted workflow \"${workflow.name}\"."
+        }
+    }
+
+    fun exportWorkflowsJson(): String = WorkflowCodec.exportWorkflowsJson(uiState.value.workflows)
+
+    fun importWorkflowsJson(json: String) {
+        viewModelScope.launch {
+            WorkflowCodec.importWorkflowsJson(json)
+                .onSuccess { list ->
+                    list.forEach { workflowDao.upsert(it) }
+                    studioBannerFlow.value = "Imported ${list.size} workflow(s) successfully."
+                }
+                .onFailure { e ->
+                    studioBannerFlow.value = "Import failed: ${e.localizedMessage ?: "invalid JSON"}"
+                }
+        }
+    }
+
+    fun installOrSaveSkill(skill: SkillEntity) {
+        viewModelScope.launch {
+            skillDao.upsert(skill.copy(installedAt = System.currentTimeMillis()))
+            studioBannerFlow.value = "Installed sandboxed skill \"${skill.name}\"."
+        }
+    }
+
+    fun toggleSkillEnabled(skill: SkillEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            skillDao.upsert(skill.copy(enabled = enabled))
+        }
+    }
+
+    fun deleteSkill(skill: SkillEntity) {
+        viewModelScope.launch {
+            skillDao.delete(skill)
+            studioBannerFlow.value = "Uninstalled skill \"${skill.name}\"."
+        }
+    }
+
+    fun exportSkillsJson(): String = SkillSandboxValidator.exportToJson(uiState.value.installedSkills)
+
+    fun importSkillsJson(json: String) {
+        viewModelScope.launch {
+            SkillSandboxValidator.importFromJson(json)
+                .onSuccess { list ->
+                    skillDao.upsertAll(list)
+                    studioBannerFlow.value = "Imported ${list.size} sandboxed skill(s)."
+                }
+                .onFailure { e ->
+                    studioBannerFlow.value = "Skill import failed: ${e.localizedMessage ?: "invalid manifest"}"
+                }
+        }
+    }
+
+    fun clearStudioBanner() {
+        studioBannerFlow.value = null
+    }
+
+    fun applyAssistantMode(mode: AssistantMode) {
+        viewModelScope.launch {
+            val summary = contextModeManager.applyMode(mode)
+            latestReplyFlow.value = summary
+            actionLogDao.insert(
+                ActionLogEntity(
+                    commandInput = "Mode -> ${mode.displayName}",
+                    actionType = "CONTEXT_MODE",
+                    status = "SUCCESS",
+                    detail = summary
+                )
+            )
+            refreshDeviceState()
+        }
+    }
+
+    fun setPersonality(personality: AssistantPersonality) {
+        viewModelScope.launch {
+            preferences.updatePersonality(personality)
+            latestReplyFlow.value = "Personality switched to ${personality.displayName}."
+        }
+    }
+
+    fun saveBriefingConfig(city: String, scheduled: Boolean) {
+        viewModelScope.launch {
+            preferences.updateBriefingConfig(city, scheduled)
+            dailyBriefingEngine.scheduleDailyReminder(scheduled)
+            latestReplyFlow.value = buildString {
+                append("Daily Briefing updated")
+                if (city.isNotBlank()) append(" for ${city.trim()}")
+                append(if (scheduled) " (daily reminder scheduled)." else ".")
+            }
+        }
+    }
+
+    fun toggleFloatingOverlay(enable: Boolean) {
+        if (enable) {
+            if (uiState.value.settings.emergencyDisableActive) {
+                latestReplyFlow.value = "Cannot start Floating Bubble while Emergency Disable is active."
+                return
+            }
+            if (!permissionManager.canDrawOverlays()) {
+                pendingPermissionFlow.value = "OVERLAY"
+                latestReplyFlow.value = "Grant \"Display Over Other Apps\" permission to launch the floating JARVIS bubble."
+                return
+            }
+            JarvisOverlayService.start(appContext)
+            latestReplyFlow.value = "Floating JARVIS orb launched. Drag it anywhere or tap it for quick commands."
+        } else {
+            JarvisOverlayService.stop(appContext)
+            latestReplyFlow.value = "Floating JARVIS orb closed."
+        }
+    }
+
+    fun analyzeDocument(uri: Uri) {
+        viewModelScope.launch {
+            isProcessingFlow.value = true
+            documentAnalyzer.analyze(uri)
+                .onSuccess { doc ->
+                    analyzedDocumentFlow.value = doc
+                    latestReplyFlow.value = doc.offlineSummary
+                    actionLogDao.insert(
+                        ActionLogEntity(
+                            commandInput = "Analyze ${doc.fileName}",
+                            actionType = "DOCUMENT_ANALYSIS",
+                            status = "SUCCESS",
+                            detail = "${doc.formatLabel}, ${doc.wordCount} words"
+                        )
+                    )
+                }
+                .onFailure { e ->
+                    latestReplyFlow.value = e.localizedMessage ?: "Failed to read selected file."
+                }
+            isProcessingFlow.value = false
+        }
+    }
+
+    fun askAiAboutDocument(promptPrefix: String = "Summarize key points from this document:") {
+        val doc = analyzedDocumentFlow.value ?: return
+        val excerpt = doc.extractedText.take(3500)
+        if (excerpt.isBlank()) {
+            latestReplyFlow.value = "No readable text was extracted from ${doc.fileName} to send to AI."
+            return
+        }
+        submitCommand("$promptPrefix\n\n[File: ${doc.fileName}]\n$excerpt")
+    }
+
+    fun clearAnalyzedDocument() {
+        analyzedDocumentFlow.value = null
+    }
+
+    fun askAiAboutCapturedScreen() {
+        val snap = ScreenContextStore.snapshot.value
+        if (snap.extractedText.isBlank()) {
+            submitCommand("analyze screen")
+            return
+        }
+        submitCommand(
+            "Summarize and help with this authorized screen content from ${snap.packageName.substringAfterLast('.')}:\n\n${snap.extractedText.take(2400)}"
+        )
+    }
+
+    fun clearScreenSnapshot() {
+        ScreenContextStore.clear()
+    }
+
+    fun clearNotificationsBuffer() {
+        NotificationStore.clear()
+    }
+
     fun approveCloudConsent(rememberApproval: Boolean) {
         val pending = pendingCloudConsentFlow.value ?: return
         pendingCloudConsentFlow.value = null
@@ -456,7 +784,6 @@ class JarvisViewModel @Inject constructor(
         }
     }
 
-    // Safe Cloud Action Proposal Confirmation
     fun approveActionProposal() {
         val proposed = pendingActionProposalFlow.value ?: return
         pendingActionProposalFlow.value = null
@@ -495,7 +822,6 @@ class JarvisViewModel @Inject constructor(
         }
     }
 
-    // Voice & Foreground Wake-Word Controls
     fun toggleVoiceListening() {
         if (uiState.value.settings.emergencyDisableActive) {
             latestReplyFlow.value = "Emergency Disable is active. Turn it off in Settings to use voice."
@@ -544,7 +870,6 @@ class JarvisViewModel @Inject constructor(
         }
     }
 
-    // Local LiteRT Model Manager Actions
     fun importLocalModel(uri: Uri) {
         viewModelScope.launch {
             localModelManager.importFromUri(uri)
@@ -582,15 +907,12 @@ class JarvisViewModel @Inject constructor(
         }
     }
 
-    fun resetModelTransferState() {
-        localModelManager.resetTransferState()
-    }
-
-    // Permissions & Data Controls
     fun openPermissionById(permissionId: String) {
         when (permissionId) {
             "WRITE_SETTINGS" -> permissionManager.openWriteSettingsScreen()
             "OVERLAY" -> permissionManager.openOverlaySettingsScreen()
+            "NOTIFICATION_LISTENER" -> permissionManager.openNotificationListenerSettings()
+            "ACCESSIBILITY" -> permissionManager.openAccessibilitySettings()
             else -> permissionManager.openAppDetailsSettings()
         }
     }
@@ -629,7 +951,6 @@ class JarvisViewModel @Inject constructor(
         viewModelScope.launch { actionLogDao.clearAll() }
     }
 
-    // Settings Updates
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferences.updateTheme(mode) }
     fun setAccentPreset(preset: AccentPreset) = viewModelScope.launch { preferences.updateAccent(preset) }
     fun setAnimationQuality(quality: AnimationQuality) = viewModelScope.launch { preferences.updateAnimationQuality(quality) }
@@ -661,9 +982,11 @@ class JarvisViewModel @Inject constructor(
     fun setEmergencyDisable(active: Boolean) = viewModelScope.launch {
         preferences.setEmergencyDisable(active)
         if (active) {
+            pendingWorkflowFlow.value = null
             voiceManager.stopListening()
             voiceManager.stopSpeaking()
             JarvisVoiceService.stop(appContext)
+            JarvisOverlayService.stop(appContext)
         }
     }
 
@@ -693,6 +1016,21 @@ class JarvisViewModel @Inject constructor(
     private data class AiGateBundle(
         val consent: RouterOutcome.NeedsCloudConsent?,
         val proposal: String?,
-        val providerBadge: String
+        val providerBadge: String,
+        val pendingWorkflow: PendingWorkflowContinuation?,
+        val studioBanner: String?
+    )
+
+    private data class Phase3StorageBundle(
+        val workflows: List<WorkflowEntity>,
+        val skills: List<SkillEntity>,
+        val notifications: List<SmartNotificationItem>,
+        val screenSnapshot: ScreenContextSnapshot,
+        val overlayRunning: Boolean
+    )
+
+    private data class Phase3FullBundle(
+        val storage: Phase3StorageBundle,
+        val document: AnalyzedDocument?
     )
 }

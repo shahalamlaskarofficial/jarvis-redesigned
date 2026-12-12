@@ -184,7 +184,7 @@ fun MemoryCenterScreen(
                     OutlinedTextField(
                         value = keyText,
                         onValueChange = { keyText = it },
-                        label = { Text("Key (e.g. Wi-Fi Name)") },
+                        label = { Text("Key (e.g. City, Exam Date)") },
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -195,7 +195,7 @@ fun MemoryCenterScreen(
                     OutlinedTextField(
                         value = catText,
                         onValueChange = { catText = it },
-                        label = { Text("Category") },
+                        label = { Text("Category (Personal / Schedule)") },
                         singleLine = true
                     )
                 }

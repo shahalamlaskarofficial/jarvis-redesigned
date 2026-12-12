@@ -40,8 +40,8 @@ data class WorkflowEntity(
     val name: String,
     val triggerPhrase: String,
     val triggerMode: String = "BOTH", // BOTH, VOICE, TEXT
-    val conditionRule: String = "ALWAYS", // ALWAYS, ONLINE_ONLY, OFFLINE_ONLY, BATTERY_ABOVE_20, MORNING_HOURS, NIGHT_HOURS
-    val stepsJson: String, // JSON array of WorkflowStep
+    val conditionRule: String = "ALWAYS",
+    val stepsJson: String,
     val enabled: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -56,8 +56,8 @@ data class SkillEntity(
     val triggerPrefix: String,
     val skillType: String, // BUILT_IN, CUSTOM, THIRD_PARTY
     val offlineCapable: Boolean,
-    val declaredPermissions: String, // Comma-separated allowed scopes
-    val commandTemplate: String, // Template using optional {{arg}}
+    val declaredPermissions: String,
+    val commandTemplate: String,
     val enabled: Boolean = true,
     val installedAt: Long = System.currentTimeMillis()
 )

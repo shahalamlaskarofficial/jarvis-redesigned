@@ -46,7 +46,6 @@ fun JarvisBackground(
                 )
             )
     ) {
-        // Subtle ambient radial halo at top
         Box(
             modifier = Modifier
                 .fillMaxSize()

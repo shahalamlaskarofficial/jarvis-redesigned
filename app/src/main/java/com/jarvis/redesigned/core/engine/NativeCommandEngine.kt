@@ -53,6 +53,7 @@ class NativeCommandEngine @Inject constructor(
                     appendLine("• Set timer 5 minutes / Set alarm 7:30 am")
                     appendLine("• Open Wi-Fi / Bluetooth / Settings")
                     appendLine("• System diagnostics / Battery / Time")
+                    appendLine("• Daily briefing / Study mode / Gaming mode / Night mode")
                     append("• Remember [key] is [value] / Recall [key]")
                 },
                 actionType = "HELP"

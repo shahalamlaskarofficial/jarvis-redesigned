@@ -130,7 +130,7 @@ fun ConversationsScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Supports English, हिन्दी, অসমীয়া, and বাংলা.\n• Layer A runs device actions offline immediately.\n• Layer B runs installed on-device LiteRT models offline.\n• Layer C routes complex questions to Gemini or custom providers only when enabled & approved.",
+                    text = "Supports English, हिन्दी, অসমীয়া, and বাংলা.\n• Layer A runs device actions, workflows & skills offline.\n• Layer B runs installed on-device LiteRT models offline.\n• Layer C routes complex questions to Gemini or custom providers only when enabled & approved.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -196,7 +196,6 @@ fun ConversationsScreen(
             }
         }
 
-        // Inline Cloud Consent Banner
         state.pendingCloudConsent?.let { consent ->
             GlassCard(
                 modifier = Modifier
@@ -227,7 +226,6 @@ fun ConversationsScreen(
             }
         }
 
-        // Inline Action Proposal Gate
         state.pendingActionProposal?.let { proposed ->
             GlassCard(
                 modifier = Modifier

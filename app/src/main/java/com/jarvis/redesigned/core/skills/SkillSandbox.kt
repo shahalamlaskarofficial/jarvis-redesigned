@@ -36,10 +36,6 @@ object SkillSandboxValidator {
             .toSet()
     }
 
-    /**
-     * Enforces strict sandbox boundaries for every skill (especially custom & third-party).
-     * Maps the resolved command to its required scope and rejects any undeclared access.
-     */
     fun validateExecution(skill: SkillEntity, argument: String): SkillValidationResult {
         if (!skill.enabled) {
             return SkillValidationResult.Denied("Skill \"${skill.name}\" is disabled.")
@@ -224,7 +220,6 @@ class SkillRegistry @Inject constructor(
         )
     )
 
-    // Curated offline installable community templates (sandboxed third-party examples)
     val marketplaceCatalog: List<SkillEntity> = listOf(
         SkillEntity(
             id = "market.tea_timer",
