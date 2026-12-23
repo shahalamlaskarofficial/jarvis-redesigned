@@ -7,20 +7,25 @@ import androidx.room.PrimaryKey
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val sessionId: String = "default",
+    val profileId: String = "default",
     val isFromUser: Boolean,
     val content: String,
     val executionLayer: String,
     val providerName: String,
     val isOffline: Boolean,
+    val qualityScore: Int = 0,
+    val detectedEmotion: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "memories")
 data class MemoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: String = "default",
     val key: String,
     val value: String,
     val category: String = "General",
+    val isEncrypted: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -60,4 +65,40 @@ data class SkillEntity(
     val commandTemplate: String,
     val enabled: Boolean = true,
     val installedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "tasks")
+data class TaskEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: String = "default",
+    val title: String,
+    val details: String = "",
+    val priority: String = "MEDIUM",
+    val status: String = "PENDING",
+    val scheduledTimeMs: Long = 0L,
+    val retryCount: Int = 0,
+    val linkedCommand: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "smart_devices")
+data class SmartDeviceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val room: String = "Home",
+    val deviceType: String = "LIGHT",
+    val protocol: String = "WEBHOOK",
+    val entityOrOnUrl: String,
+    val offUrl: String = "",
+    val isOn: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "user_profiles")
+data class UserProfileEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val roleLabel: String = "Personal",
+    val preferredPersonality: String = "CLASSIC_JARVIS",
+    val createdAt: Long = System.currentTimeMillis()
 )

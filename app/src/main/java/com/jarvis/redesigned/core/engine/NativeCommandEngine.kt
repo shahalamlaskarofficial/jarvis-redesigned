@@ -1,6 +1,5 @@
 package com.jarvis.redesigned.core.engine
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,13 +7,20 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
-import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.view.KeyEvent
+import com.jarvis.redesigned.core.comms.CommunicationsHelper
 import com.jarvis.redesigned.core.permissions.PermissionManager
+import com.jarvis.redesigned.core.research.ResearchEngine
+import com.jarvis.redesigned.core.security.SecureVault
+import com.jarvis.redesigned.core.smarthome.SmartHomeManager
+import com.jarvis.redesigned.core.tasks.AutonomousTaskEngine
+import com.jarvis.redesigned.core.telemetry.DeviceTelemetryProvider
 import com.jarvis.redesigned.data.local.dao.MemoryDao
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
+import com.jarvis.redesigned.data.preferences.JarvisPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.net.URLEncoder
@@ -28,11 +34,19 @@ import javax.inject.Singleton
 class NativeCommandEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     private val permissionManager: PermissionManager,
-    private val memoryDao: MemoryDao
+    private val memoryDao: MemoryDao,
+    private val secureVault: SecureVault,
+    private val preferences: JarvisPreferences,
+    private val commsHelper: CommunicationsHelper,
+    private val telemetryProvider: DeviceTelemetryProvider,
+    private val researchEngine: ResearchEngine,
+    private val taskEngine: AutonomousTaskEngine,
+    private val smartHomeManager: SmartHomeManager
 ) {
     private var torchEnabled = false
 
     suspend fun execute(rawInput: String): CommandResult {
+        val settings = preferences.settingsFlow.first()
         return when (val cmd = CommandParser.parse(rawInput)) {
             is ParsedCommand.OpenApp -> launchInstalledApp(cmd.appQuery)
             is ParsedCommand.Flashlight -> toggleFlashlight(cmd.turnOn)
@@ -43,69 +57,103 @@ class NativeCommandEngine @Inject constructor(
             is ParsedCommand.OpenSystemPanel -> openSystemPanel(cmd.panel)
             is ParsedCommand.WebSearch -> openWebSearch(cmd.target, cmd.query)
             is ParsedCommand.ShareText -> shareText(cmd.text)
-            is ParsedCommand.RememberFact -> storeMemory(cmd.key, cmd.value)
-            is ParsedCommand.RecallFact -> recallMemory(cmd.query, rawInput)
-            is ParsedCommand.SensitiveRequest -> CommandResult.ConfirmationRequired(
-                message = "Safety Guard: \"${cmd.actionSummary}\" is a sensitive external action and requires explicit confirmation (and Biometric verification if enabled).",
-                actionType = "SENSITIVE_ACTION_GATE",
-                proposedAction = cmd.actionSummary
-            )
+            is ParsedCommand.RememberFact -> storeMemory(cmd.key, cmd.value, settings.activeProfileId, settings.encryptNewMemories)
+            is ParsedCommand.RecallFact -> recallMemory(cmd.query, rawInput, settings.activeProfileId)
+            is ParsedCommand.MediaControl -> handleMedia(cmd.type)
+            ParsedCommand.ReadClipboard -> readClipboard()
+            is ParsedCommand.CreateCalendarEvent -> if (commsHelper.openCalendarEventCreator(cmd.title)) CommandResult.Success("Opened Calendar for \"${cmd.title}\".", "CALENDAR") else CommandResult.Failure("No Calendar app found.", "CALENDAR")
+            is ParsedCommand.LookupContact -> lookupContact(cmd.query)
+            is ParsedCommand.ComposeEmail -> if (commsHelper.openEmailComposer(cmd.to, cmd.subject, "")) CommandResult.Success("Opened Email composer for ${cmd.to}.", "EMAIL") else CommandResult.Failure("No email app available.", "EMAIL")
+            is ParsedCommand.DeepResearch -> CommandResult.Success(researchEngine.deepResearch(cmd.topic), "DEEP_RESEARCH")
+            is ParsedCommand.AnalyzeWebsite -> CommandResult.Success(researchEngine.analyzeWebsite(cmd.url), "WEBSITE_ANALYSIS")
+            is ParsedCommand.VerifyClaim -> CommandResult.Success(researchEngine.verifyInformation(cmd.claim), "INFO_VERIFY")
+            is ParsedCommand.FetchNews -> fetchNewsSummary(cmd.topic)
+            is ParsedCommand.PlanGoal -> {
+                val tasks = taskEngine.planMultiStepGoal(cmd.goal, settings.activeProfileId)
+                val summary = buildString {
+                    appendLine("Planned ${tasks.size} prioritized tasks for \"${cmd.goal}\":")
+                    tasks.forEachIndexed { idx, t -> appendLine("${idx + 1}. [${t.priority}] ${t.title}") }
+                }.trim()
+                CommandResult.Success(summary, "TASK_PLAN")
+            }
+            is ParsedCommand.AddReminder -> {
+                val task = taskEngine.scheduleReminder(cmd.title, cmd.minutes, "HIGH", settings.activeProfileId)
+                CommandResult.Success("Scheduled background reminder: \"${task.title}\" in ${cmd.minutes} min.", "REMINDER")
+            }
+            is ParsedCommand.ControlSmartDevice -> {
+                val reply = smartHomeManager.controlByVoiceQuery(cmd.deviceQuery, cmd.turnOn)
+                if (reply != null) CommandResult.Success(reply, "SMART_HOME")
+                else CommandResult.Failure("No smart home device matching \"${cmd.deviceQuery}\". Add it under Tools → Home.", "SMART_HOME")
+            }
+            ParsedCommand.RunSpeedTest -> CommandResult.Success("Internet Speed Test: ${telemetryProvider.runSpeedTest().status}", "SPEED_TEST")
+            is ParsedCommand.SensitiveRequest -> CommandResult.ConfirmationRequired("Safety Guard: \"${cmd.actionSummary}\" requires explicit confirmation.", "SENSITIVE_ACTION_GATE", cmd.actionSummary)
             ParsedCommand.SystemDiagnostics -> readDiagnostics()
             ParsedCommand.TimeAndDate -> readTimeAndDate()
             ParsedCommand.Help -> CommandResult.Success(
-                message = buildString {
-                    appendLine("Active Offline Commands & Smart Tools:")
-                    appendLine("• Natural Device Control: \"Open YouTube\", \"Turn on torch\", \"Volume 60%\", \"Dim screen\", \"Wake me up at 6:30 am\", \"Timer 5 mins\"")
-                    appendLine("• Smart Math & Units: \"18% of 2450\", \"(45 + 15) * 3\", \"Convert 5 km to miles\", \"37 C to F\"")
-                    appendLine("• Web & Share: \"Search Google for ...\", \"Play lo-fi on YouTube\", \"Share ...\"")
-                    appendLine("• Memory & Modes: \"My name is ...\", \"Remember exam is Monday\", \"Daily briefing\", \"Study mode\", \"Gaming mode\"")
-                    append("• Deep Reasoning: Add a free Gemini key or Local LiteRT model in Settings.")
+                buildString {
+                    appendLine("JARVIS v5.0 Complete Command Suite:")
+                    appendLine("• Device: Open [app], Torch on/off, Volume 60%, Dim screen, Play/Pause/Next track, Clipboard")
+                    appendLine("• Comms & Schedule: Remind me to [task] in 15 mins, Add calendar event [title], Find contact [name], Email [addr]")
+                    appendLine("• Research & News: Research [topic], Verify [claim], Analyze website [url], News about [topic], Speed test")
+                    appendLine("• Smart Math & Units: 18% of 2450, sqrt(144), Convert 5 km to miles")
+                    appendLine("• Automation & Home: Good morning, Plan [goal], Turn on [bedroom light], Daily briefing")
+                    append("• Plus Vision/OCR, PDF Gen, GitHub/API Dev Lab & Multi-Agent AI in the Tools tab.")
                 },
-                actionType = "HELP"
+                "HELP"
             )
             is ParsedCommand.Unmatched -> CommandResult.HandOffToAi(cmd.rawText)
         }
     }
 
+    private fun handleMedia(type: MediaCommandType): CommandResult {
+        val code = when (type) {
+            MediaCommandType.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            MediaCommandType.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MediaCommandType.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        return CommandResult.Success(commsHelper.dispatchMediaControl(code), "MEDIA_CONTROL")
+    }
+
+    private fun readClipboard(): CommandResult {
+        val clip = commsHelper.readClipboard()
+        return CommandResult.Success(if (clip.isBlank()) "Clipboard is empty." else "Clipboard:\n${clip.take(600)}", "CLIPBOARD")
+    }
+
+    private fun lookupContact(query: String): CommandResult {
+        if (!permissionManager.hasContactsPermission()) {
+            return CommandResult.PermissionRequired("Grant Contacts permission to search your phonebook.", "READ_CONTACTS", "CONTACT_LOOKUP")
+        }
+        val matches = commsHelper.searchContacts(query)
+        return if (matches.isEmpty()) CommandResult.Failure("No contact matching \"$query\".", "CONTACT_LOOKUP")
+        else CommandResult.Success("Matching Contacts:\n${matches.joinToString("\n") { "• ${it.name}: ${it.phoneNumber}" }}", "CONTACT_LOOKUP")
+    }
+
+    private suspend fun fetchNewsSummary(topic: String): CommandResult {
+        val items = researchEngine.fetchLiveNews(topic)
+        return if (items.isEmpty()) CommandResult.Failure("Could not fetch live news right now.", "NEWS")
+        else CommandResult.Success(buildString {
+            appendLine("Live Headlines ($topic):")
+            items.take(5).forEach { appendLine("• ${it.title} (${it.source})") }
+        }.trim(), "NEWS")
+    }
+
     private fun launchInstalledApp(query: String): CommandResult {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(mainIntent, 0)
-        }
+        val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
+        else @Suppress("DEPRECATION") pm.queryIntentActivities(mainIntent, 0)
 
         val normalizedQuery = query.lowercase(Locale.ROOT).trim()
-        val exactMatch = apps.firstOrNull {
-            it.loadLabel(pm).toString().lowercase(Locale.ROOT) == normalizedQuery
-        }
-        val partialMatch = exactMatch ?: apps.firstOrNull {
-            it.loadLabel(pm).toString().lowercase(Locale.ROOT).contains(normalizedQuery)
-        }
+        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase(Locale.ROOT) == normalizedQuery }
+            ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase(Locale.ROOT).contains(normalizedQuery) }
+            ?: return CommandResult.Failure("No installed app matching \"$query\" was found.", "OPEN_APP")
 
-        if (partialMatch == null) {
-            return CommandResult.Failure(
-                message = "No installed app matching \"$query\" was found.",
-                actionType = "OPEN_APP"
-            )
-        }
-
-        val packageName = partialMatch.activityInfo.packageName
-        val label = partialMatch.loadLabel(pm).toString()
-        val launchIntent = pm.getLaunchIntentForPackage(packageName)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: return CommandResult.Failure(
-            message = "Android blocked launching $label directly.",
-            actionType = "OPEN_APP"
-        )
+        val label = match.loadLabel(pm).toString()
+        val launchIntent = pm.getLaunchIntentForPackage(match.activityInfo.packageName)?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            ?: return CommandResult.Failure("Android blocked launching $label directly.", "OPEN_APP")
 
         context.startActivity(launchIntent)
-        return CommandResult.Success(
-            message = "Launching $label.",
-            actionType = "OPEN_APP"
-        )
+        return CommandResult.Success("Launching $label.", "OPEN_APP")
     }
 
     private fun toggleFlashlight(turnOn: Boolean?): CommandResult {
@@ -113,26 +161,14 @@ class NativeCommandEngine @Inject constructor(
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
                 val chars = cameraManager.getCameraCharacteristics(id)
-                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                val isBack = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-                hasFlash && isBack
-            } ?: return CommandResult.Failure(
-                message = "No rear flashlight hardware detected on this device.",
-                actionType = "FLASHLIGHT"
-            )
-
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true && chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: return CommandResult.Failure("No rear flashlight hardware detected.", "FLASHLIGHT")
             val targetState = turnOn ?: !torchEnabled
             cameraManager.setTorchMode(cameraId, targetState)
             torchEnabled = targetState
-            CommandResult.Success(
-                message = if (targetState) "Flashlight turned on." else "Flashlight turned off.",
-                actionType = "FLASHLIGHT"
-            )
+            CommandResult.Success(if (targetState) "Flashlight turned on." else "Flashlight turned off.", "FLASHLIGHT")
         } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "Could not control flashlight: ${e.localizedMessage ?: "hardware busy"}",
-                actionType = "FLASHLIGHT"
-            )
+            CommandResult.Failure("Could not control flashlight: ${e.localizedMessage ?: "hardware busy"}", "FLASHLIGHT")
         }
     }
 
@@ -140,60 +176,31 @@ class NativeCommandEngine @Inject constructor(
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val stream = AudioManager.STREAM_MUSIC
         val maxVol = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
-
         val reply = when (action) {
-            VolumeAction.UP -> {
-                audio.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
-                "Media volume increased."
-            }
-            VolumeAction.DOWN -> {
-                audio.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
-                "Media volume decreased."
-            }
-            VolumeAction.MUTE -> {
-                audio.setStreamVolume(stream, 0, AudioManager.FLAG_SHOW_UI)
-                "Media volume muted."
-            }
-            VolumeAction.MAX -> {
-                audio.setStreamVolume(stream, maxVol, AudioManager.FLAG_SHOW_UI)
-                "Media volume set to maximum."
-            }
+            VolumeAction.UP -> { audio.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI); "Media volume increased." }
+            VolumeAction.DOWN -> { audio.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI); "Media volume decreased." }
+            VolumeAction.MUTE -> { audio.setStreamVolume(stream, 0, AudioManager.FLAG_SHOW_UI); "Media volume muted." }
+            VolumeAction.MAX -> { audio.setStreamVolume(stream, maxVol, AudioManager.FLAG_SHOW_UI); "Media volume set to maximum." }
             VolumeAction.SET_PERCENT -> {
                 val pct = (percent ?: 50).coerceIn(0, 100)
-                val targetIndex = ((pct / 100f) * maxVol).toInt().coerceIn(0, maxVol)
-                audio.setStreamVolume(stream, targetIndex, AudioManager.FLAG_SHOW_UI)
+                audio.setStreamVolume(stream, ((pct / 100f) * maxVol).toInt().coerceIn(0, maxVol), AudioManager.FLAG_SHOW_UI)
                 "Media volume set to $pct%."
             }
         }
-        return CommandResult.Success(message = reply, actionType = "VOLUME")
+        return CommandResult.Success(reply, "VOLUME")
     }
 
     private fun setBrightness(percent: Int): CommandResult {
         if (!permissionManager.canWriteSystemSettings()) {
-            return CommandResult.PermissionRequired(
-                message = "Android requires \"Modify System Settings\" permission to adjust brightness. Tap Grant Permission to enable it.",
-                permissionId = "WRITE_SETTINGS",
-                actionType = "BRIGHTNESS"
-            )
+            return CommandResult.PermissionRequired("Android requires \"Modify System Settings\" permission to adjust brightness.", "WRITE_SETTINGS", "BRIGHTNESS")
         }
         return try {
             val resolver = context.contentResolver
-            Settings.System.putInt(
-                resolver,
-                Settings.System.SCREEN_BRIGHTNESS_MODE,
-                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-            )
-            val value = ((percent.coerceIn(5, 100) / 100f) * 255).toInt().coerceIn(12, 255)
-            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, value)
-            CommandResult.Success(
-                message = "Screen brightness set to $percent%.",
-                actionType = "BRIGHTNESS"
-            )
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, ((percent.coerceIn(5, 100) / 100f) * 255).toInt().coerceIn(12, 255))
+            CommandResult.Success("Screen brightness set to $percent%.", "BRIGHTNESS")
         } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "Brightness update failed: ${e.localizedMessage}",
-                actionType = "BRIGHTNESS"
-            )
+            CommandResult.Failure("Brightness update failed: ${e.localizedMessage}", "BRIGHTNESS")
         }
     }
 
@@ -207,16 +214,8 @@ class NativeCommandEngine @Inject constructor(
         return try {
             context.startActivity(intent)
             val display = if (seconds >= 60) "${seconds / 60}m ${seconds % 60}s" else "${seconds}s"
-            CommandResult.Success(
-                message = "Timer configured for $display ($label).",
-                actionType = "SET_TIMER"
-            )
-        } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "No compatible Clock app found to start timer.",
-                actionType = "SET_TIMER"
-            )
-        }
+            CommandResult.Success("Timer configured for $display ($label).", "SET_TIMER")
+        } catch (_: Exception) { CommandResult.Failure("No compatible Clock app found.", "SET_TIMER") }
     }
 
     private fun setAlarm(hour24: Int, minute: Int, label: String): CommandResult {
@@ -229,45 +228,21 @@ class NativeCommandEngine @Inject constructor(
         }
         return try {
             context.startActivity(intent)
-            val formatted = String.format(Locale.ROOT, "%02d:%02d", hour24, minute)
-            CommandResult.Success(
-                message = "Alarm scheduled for $formatted ($label).",
-                actionType = "SET_ALARM"
-            )
-        } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "No compatible Clock app found to set alarm.",
-                actionType = "SET_ALARM"
-            )
-        }
+            CommandResult.Success("Alarm scheduled for ${String.format(Locale.ROOT, "%02d:%02d", hour24, minute)} ($label).", "SET_ALARM")
+        } catch (_: Exception) { CommandResult.Failure("No compatible Clock app found.", "SET_ALARM") }
     }
 
     private fun openSystemPanel(panel: SystemPanel): CommandResult {
         val intent = when (panel) {
-            SystemPanel.WIFI -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
-            } else {
-                Intent(Settings.ACTION_WIFI_SETTINGS)
-            }
+            SystemPanel.WIFI -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) else Intent(Settings.ACTION_WIFI_SETTINGS)
             SystemPanel.BLUETOOTH -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             SystemPanel.SETTINGS -> Intent(Settings.ACTION_SETTINGS)
             SystemPanel.BATTERY -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
-        }.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-
+        }.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         return try {
             context.startActivity(intent)
-            CommandResult.Success(
-                message = "Opened ${panel.name.lowercase(Locale.ROOT)} control panel.",
-                actionType = "SYSTEM_PANEL"
-            )
-        } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "Could not open ${panel.name.lowercase(Locale.ROOT)} panel on this device.",
-                actionType = "SYSTEM_PANEL"
-            )
-        }
+            CommandResult.Success("Opened ${panel.name.lowercase(Locale.ROOT)} panel.", "SYSTEM_PANEL")
+        } catch (_: Exception) { CommandResult.Failure("Could not open panel.", "SYSTEM_PANEL") }
     }
 
     private fun openWebSearch(target: SearchEngineTarget, query: String): CommandResult {
@@ -275,101 +250,58 @@ class NativeCommandEngine @Inject constructor(
         val url = when (target) {
             SearchEngineTarget.GOOGLE -> "https://www.google.com/search?q=$encoded"
             SearchEngineTarget.YOUTUBE -> "https://www.youtube.com/results?search_query=$encoded"
-        }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            SearchEngineTarget.IMAGES -> "https://www.google.com/search?tbm=isch&q=$encoded"
         }
         return try {
-            context.startActivity(intent)
-            val label = if (target == SearchEngineTarget.YOUTUBE) "YouTube" else "Google"
-            CommandResult.Success(
-                message = "Opening $label search for \"$query\".",
-                actionType = "WEB_SEARCH"
-            )
-        } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "No browser app found to open search.",
-                actionType = "WEB_SEARCH"
-            )
-        }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            CommandResult.Success("Opening ${target.name} search for \"$query\".", "WEB_SEARCH")
+        } catch (_: Exception) { CommandResult.Failure("No browser app found.", "WEB_SEARCH") }
     }
 
     private fun shareText(text: String): CommandResult {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        val chooser = Intent.createChooser(sendIntent, "Share via JARVIS").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+        val sendIntent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
         return try {
-            context.startActivity(chooser)
-            CommandResult.Success(
-                message = "Opened Android Share sheet.",
-                actionType = "SHARE_TEXT"
-            )
-        } catch (e: Exception) {
-            CommandResult.Failure(
-                message = "Could not open Share sheet.",
-                actionType = "SHARE_TEXT"
-            )
-        }
+            context.startActivity(Intent.createChooser(sendIntent, "Share via JARVIS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            CommandResult.Success("Opened Android Share sheet.", "SHARE_TEXT")
+        } catch (_: Exception) { CommandResult.Failure("Could not open Share sheet.", "SHARE_TEXT") }
     }
 
-    private suspend fun storeMemory(key: String, value: String): CommandResult {
-        val existing = memoryDao.findByKey(key)
-        val entity = existing?.copy(value = value, updatedAt = System.currentTimeMillis())
-            ?: MemoryEntity(key = key, value = value, category = "Personal")
+    private suspend fun storeMemory(key: String, value: String, profileId: String, encrypt: Boolean): CommandResult {
+        val existing = memoryDao.findByKey(key, profileId)
+        val shouldEncrypt = encrypt && secureVault.isKeystoreReady()
+        val storedVal = if (shouldEncrypt) secureVault.encryptString(value) else value
+        val entity = existing?.copy(value = storedVal, isEncrypted = shouldEncrypt, updatedAt = System.currentTimeMillis())
+            ?: MemoryEntity(profileId = profileId, key = key, value = storedVal, category = "Personal", isEncrypted = shouldEncrypt)
         memoryDao.upsert(entity)
-        return CommandResult.Success(
-            message = "Saved to local memory: \"$key\" → \"$value\".",
-            actionType = "MEMORY_SAVE"
-        )
+        return CommandResult.Success("Saved to memory${if (shouldEncrypt) " (AES-256 Encrypted)" else ""}: \"$key\" → \"$value\".", "MEMORY_SAVE")
     }
 
-    private suspend fun recallMemory(query: String, rawInput: String): CommandResult {
-        val matches = memoryDao.search(query).first()
+    private suspend fun recallMemory(query: String, rawInput: String, profileId: String): CommandResult {
+        val matches = memoryDao.searchByProfile(profileId, query).first()
         return if (matches.isNotEmpty()) {
-            val summary = matches.take(3).joinToString("\n") { "• ${it.key}: ${it.value}" }
-            CommandResult.Success(
-                message = "Found in local memory:\n$summary",
-                actionType = "MEMORY_RECALL"
-            )
-        } else {
-            CommandResult.HandOffToAi(rawInput)
-        }
+            val summary = matches.take(3).joinToString("\n") { m ->
+                "• ${m.key}: ${if (m.isEncrypted) secureVault.decryptString(m.value) else m.value}"
+            }
+            CommandResult.Success("Found in local memory:\n$summary", "MEMORY_RECALL")
+        } else CommandResult.HandOffToAi(rawInput)
     }
 
     private fun readDiagnostics(): CommandResult {
-        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val batteryPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memInfo = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memInfo)
-        val availMb = memInfo.availMem / (1024 * 1024)
-        val totalMb = memInfo.totalMem / (1024 * 1024)
-        val appHeapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024)
-
+        val t = telemetryProvider.snapshot()
         return CommandResult.Success(
-            message = buildString {
-                appendLine("System Diagnostics (Live):")
-                appendLine("• Battery: $batteryPct%")
-                appendLine("• Device RAM Free: ${availMb} MB / ${totalMb} MB")
-                appendLine("• JARVIS JVM Heap: ~${appHeapMb} MB")
-                append("• Low-Memory Tier: ${if (am.isLowRamDevice) "Enabled" else "Standard"}")
+            buildString {
+                appendLine("Live Device Health Diagnostics:")
+                appendLine("• Battery: ${t.batteryPercent}% (${if (t.isCharging) "Charging" else "On battery"}) · Temp: ${String.format(Locale.ROOT, "%.1f", t.batteryTempC)}°C")
+                appendLine("• RAM Free: ${t.availableRamMb} MB / ${t.totalRamMb} MB · Heap: ${t.appHeapMb} MB")
+                appendLine("• Storage Free: ${String.format(Locale.ROOT, "%.1f", t.freeStorageGb)} GB / ${String.format(Locale.ROOT, "%.1f", t.totalStorageGb)} GB")
+                append("• Network: ${t.networkLabel} · Tier: ${t.performanceTier.displayName}")
             },
-            actionType = "DIAGNOSTICS"
+            "DIAGNOSTICS"
         )
     }
 
     private fun readTimeAndDate(): CommandResult {
         val now = Date()
-        val timeFmt = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
-        val dateFmt = SimpleDateFormat("EEEE, MMM d, yyyy", Locale.getDefault()).format(now)
-        return CommandResult.Success(
-            message = "It is $timeFmt — $dateFmt.",
-            actionType = "TIME_DATE"
-        )
+        return CommandResult.Success("It is ${SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)} — ${SimpleDateFormat("EEEE, MMM d, yyyy", Locale.getDefault()).format(now)}.", "TIME_DATE")
     }
 }

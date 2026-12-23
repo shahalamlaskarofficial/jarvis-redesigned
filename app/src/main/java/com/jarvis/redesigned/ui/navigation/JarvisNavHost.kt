@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -65,21 +66,17 @@ import com.jarvis.redesigned.ui.screens.MemoryCenterScreen
 import com.jarvis.redesigned.ui.screens.SettingsScreen
 import com.jarvis.redesigned.ui.screens.SkillsMarketplaceScreen
 import com.jarvis.redesigned.ui.screens.SystemMonitorScreen
+import com.jarvis.redesigned.ui.screens.ToolsHubScreen
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
 import com.jarvis.redesigned.ui.viewmodel.JarvisUiState
 import com.jarvis.redesigned.ui.viewmodel.JarvisViewModel
 import kotlinx.coroutines.launch
 
-enum class JarvisRoute(
-    val route: String,
-    val title: String,
-    val shortLabel: String,
-    val icon: ImageVector,
-    val showInBottomBar: Boolean
-) {
+enum class JarvisRoute(val route: String, val title: String, val shortLabel: String, val icon: ImageVector, val showInBottomBar: Boolean) {
     COMMAND_CENTER("command_center", "Command Center", "Core", Icons.Rounded.Bolt, true),
     CONVERSATIONS("conversations", "Conversations", "Chat", Icons.Rounded.Chat, true),
-    MEMORY_CENTER("memory_center", "Memory Center", "Memory", Icons.Rounded.Memory, true),
+    TOOLS_HUB("tools_hub", "Intelligence Tools", "Tools", Icons.Rounded.GridView, true),
+    MEMORY_CENTER("memory_center", "Memory Vault", "Memory", Icons.Rounded.Memory, false),
     SKILLS_MARKETPLACE("skills_marketplace", "Skills Marketplace", "Skills", Icons.Rounded.Extension, false),
     AUTOMATION_STUDIO("automation_studio", "Automation Studio", "Studio", Icons.Rounded.AccountTree, false),
     SYSTEM_MONITOR("system_monitor", "System Monitor", "Monitor", Icons.Rounded.MonitorHeart, true),
@@ -87,36 +84,21 @@ enum class JarvisRoute(
 }
 
 @Composable
-fun JarvisAppShell(
-    state: JarvisUiState,
-    viewModel: JarvisViewModel,
-    hostActivity: FragmentActivity
-) {
+fun JarvisAppShell(state: JarvisUiState, viewModel: JarvisViewModel, hostActivity: FragmentActivity) {
     val colors = LocalJarvisColors.current
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = JarvisRoute.entries.firstOrNull {
-        it.route == backStackEntry?.destination?.route
-    } ?: JarvisRoute.COMMAND_CENTER
+    val currentRoute = JarvisRoute.entries.firstOrNull { it.route == backStackEntry?.destination?.route } ?: JarvisRoute.COMMAND_CENTER
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshDeviceState()
-    }
-
-    LaunchedEffect(currentRoute) {
-        if (currentRoute == JarvisRoute.SYSTEM_MONITOR || currentRoute == JarvisRoute.COMMAND_CENTER) {
-            viewModel.refreshDeviceState()
-        }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDeviceState() }
+    LaunchedEffect(currentRoute) { if (currentRoute == JarvisRoute.SYSTEM_MONITOR || currentRoute == JarvisRoute.COMMAND_CENTER) viewModel.refreshDeviceState() }
 
     fun navigateTo(target: JarvisRoute) {
         navController.navigate(target.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -125,27 +107,13 @@ fun JarvisAppShell(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(
-                drawerContainerColor = colors.bgBottom,
-                drawerContentColor = colors.textPrimary
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            ModalDrawerSheet(drawerContainerColor = colors.bgBottom, drawerContentColor = colors.textPrimary) {
+                Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     JarvisLogoMark(size = 38.dp)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = "J.A.R.V.I.S",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "Redesigned · v4.1 Studio",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent
-                        )
+                        Text("J.A.R.V.I.S", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+                        Text("v5.0 Complete Suite", style = MaterialTheme.typography.labelMedium, color = colors.accent)
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -154,16 +122,11 @@ fun JarvisAppShell(
                         label = { Text(dest.title) },
                         icon = { Icon(dest.icon, contentDescription = dest.title) },
                         selected = currentRoute == dest,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            navigateTo(dest)
-                        },
+                        onClick = { scope.launch { drawerState.close() }; navigateTo(dest) },
                         colors = NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = colors.accent.copy(alpha = 0.16f),
-                            selectedIconColor = colors.accent,
-                            selectedTextColor = colors.textPrimary,
-                            unselectedIconColor = colors.textSecondary,
-                            unselectedTextColor = colors.textSecondary
+                            selectedIconColor = colors.accent, selectedTextColor = colors.textPrimary,
+                            unselectedIconColor = colors.textSecondary, unselectedTextColor = colors.textSecondary
                         ),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     )
@@ -177,31 +140,15 @@ fun JarvisAppShell(
                 topBar = {
                     GlassTopBar(
                         title = currentRoute.title,
-                        subtitle = if (state.settings.emergencyDisableActive) {
-                            "EMERGENCY DISABLE ACTIVE"
-                        } else {
-                            "${state.settings.assistantMode.displayName.uppercase()} MODE"
-                        },
+                        subtitle = if (state.settings.emergencyDisableActive) "EMERGENCY LOCKDOWN ACTIVE" else "${state.settings.assistantMode.displayName.uppercase()} · ${state.settings.activeProfileId.uppercase()}",
                         isEmergency = state.settings.emergencyDisableActive,
                         onMenuClick = { scope.launch { drawerState.open() } }
                     )
                 },
-                bottomBar = {
-                    GlassBottomBar(
-                        currentRoute = currentRoute,
-                        onSelect = { navigateTo(it) }
-                    )
-                }
+                bottomBar = { GlassBottomBar(currentRoute = currentRoute, onSelect = { navigateTo(it) }) }
             ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = JarvisRoute.COMMAND_CENTER.route
-                    ) {
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    NavHost(navController = navController, startDestination = JarvisRoute.COMMAND_CENTER.route) {
                         composable(JarvisRoute.COMMAND_CENTER.route) {
                             CommandCenterScreen(
                                 state = state,
@@ -216,9 +163,7 @@ fun JarvisAppShell(
                                 onAskAiAboutDocument = { viewModel.askAiAboutDocument() },
                                 onClearDocument = viewModel::clearAnalyzedDocument,
                                 onConfirmWorkflowStep = viewModel::confirmWorkflowStep,
-                                onConfirmSensitiveAction = { approve ->
-                                    viewModel.confirmSensitiveAction(hostActivity, approve)
-                                },
+                                onConfirmSensitiveAction = { approve -> viewModel.confirmSensitiveAction(hostActivity, approve) },
                                 onQuickWebSearch = viewModel::executeQuickWebSearch,
                                 onApproveCloudConsent = viewModel::approveCloudConsent,
                                 onDismissCloudConsent = viewModel::dismissCloudConsent,
@@ -226,6 +171,7 @@ fun JarvisAppShell(
                                 onDismissActionProposal = viewModel::dismissActionProposal,
                                 onGrantPermission = viewModel::openPermissionById,
                                 onRefreshPermissions = viewModel::refreshDeviceState,
+                                onOpenTools = { navigateTo(JarvisRoute.TOOLS_HUB) },
                                 onOpenSkills = { navigateTo(JarvisRoute.SKILLS_MARKETPLACE) },
                                 onOpenStudio = { navigateTo(JarvisRoute.AUTOMATION_STUDIO) },
                                 onOpenSettings = { navigateTo(JarvisRoute.SETTINGS) }
@@ -248,21 +194,45 @@ fun JarvisAppShell(
                                 onRefreshPermissions = viewModel::refreshDeviceState
                             )
                         }
-                        composable(JarvisRoute.MEMORY_CENTER.route) {
-                            MemoryCenterScreen(
+                        composable(JarvisRoute.TOOLS_HUB.route) {
+                            ToolsHubScreen(
                                 state = state,
-                                onSearchChange = viewModel::updateMemorySearch,
-                                onSaveMemory = viewModel::saveMemory,
-                                onDeleteMemory = viewModel::deleteMemory
+                                onAnalyzeCameraBitmap = viewModel::analyzeCameraBitmap,
+                                onAnalyzeImageUri = viewModel::analyzeImageUri,
+                                onAskVisualQuestion = viewModel::askVisualQuestion,
+                                onExportOcrToPdf = viewModel::exportScannedOcrToPdf,
+                                onToggleFaceConsent = viewModel::setFaceRecognitionConsent,
+                                onRunDeepResearch = viewModel::runDeepResearch,
+                                onRunWebsiteAnalysis = viewModel::runWebsiteAnalysis,
+                                onRunFactVerify = viewModel::runFactVerification,
+                                onLoadNews = viewModel::loadLiveNews,
+                                onGeneratePdf = viewModel::generatePdfDocument,
+                                onGenerateMarkdown = viewModel::generateMarkdownDoc,
+                                onShareGeneratedFile = viewModel::shareGeneratedFile,
+                                onSaveGitHubConfig = viewModel::saveGitHubCredentials,
+                                onLoadGitHubRepos = viewModel::loadGitHubRepos,
+                                onInspectRepoActions = viewModel::inspectRepoActions,
+                                onRunApiTest = viewModel::runApiTest,
+                                onRunCodeReview = viewModel::runStaticCodeReview,
+                                onShowTerminalHelp = viewModel::showTerminalHelp,
+                                onPlanGoal = viewModel::planGoalTasks,
+                                onAddReminder = viewModel::addQuickReminder,
+                                onRunTaskWithRecovery = viewModel::runTaskWithRecovery,
+                                onDeleteTask = viewModel::deleteTask,
+                                onAddSmartDevice = viewModel::addSmartDevice,
+                                onToggleSmartDevice = viewModel::toggleSmartDevice,
+                                onDeleteSmartDevice = viewModel::deleteSmartDevice,
+                                onSaveSmartHomeHub = viewModel::saveSmartHomeHubConfig,
+                                onRefreshPermissions = viewModel::refreshDeviceState
                             )
+                        }
+                        composable(JarvisRoute.MEMORY_CENTER.route) {
+                            MemoryCenterScreen(state = state, onSearchChange = viewModel::updateMemorySearch, onSaveMemory = viewModel::saveMemory, onDeleteMemory = viewModel::deleteMemory)
                         }
                         composable(JarvisRoute.SKILLS_MARKETPLACE.route) {
                             SkillsMarketplaceScreen(
                                 state = state,
-                                onRunSkillCommand = { cmd ->
-                                    viewModel.submitCommand(cmd)
-                                    navigateTo(JarvisRoute.COMMAND_CENTER)
-                                },
+                                onRunSkillCommand = { cmd -> viewModel.submitCommand(cmd); navigateTo(JarvisRoute.COMMAND_CENTER) },
                                 onInstallOrSaveSkill = viewModel::installOrSaveSkill,
                                 onToggleSkill = viewModel::toggleSkillEnabled,
                                 onDeleteSkill = viewModel::deleteSkill,
@@ -274,10 +244,7 @@ fun JarvisAppShell(
                         composable(JarvisRoute.AUTOMATION_STUDIO.route) {
                             AutomationStudioScreen(
                                 state = state,
-                                onRunRoutine = { cmd ->
-                                    viewModel.submitCommand(cmd)
-                                    navigateTo(JarvisRoute.COMMAND_CENTER)
-                                },
+                                onRunRoutine = { cmd -> viewModel.submitCommand(cmd); navigateTo(JarvisRoute.COMMAND_CENTER) },
                                 onSaveWorkflow = viewModel::saveWorkflow,
                                 onToggleWorkflow = viewModel::toggleWorkflowEnabled,
                                 onDeleteWorkflow = viewModel::deleteWorkflow,
@@ -290,15 +257,16 @@ fun JarvisAppShell(
                             SystemMonitorScreen(
                                 state = state,
                                 onRefresh = viewModel::refreshDeviceState,
+                                onRunSpeedTest = viewModel::runInternetSpeedTest,
                                 onOpenPermission = viewModel::openPermissionById,
-                                onToggleEmergencyDisable = { active ->
-                                    viewModel.setEmergencyDisableProtected(hostActivity, active)
-                                },
+                                onToggleEmergencyDisable = { active -> viewModel.setEmergencyDisableProtected(hostActivity, active) },
+                                onReadClipboard = viewModel::readClipboardToConsole,
+                                onQuickSms = { viewModel.openQuickSms("", "") },
+                                onQuickEmail = { viewModel.openQuickEmail("", "Message from JARVIS") },
+                                onQuickDialer = { viewModel.openQuickDialer("") },
+                                onQuickCalendar = { viewModel.openQuickCalendar("JARVIS Event") },
                                 onClearNotifications = viewModel::clearNotificationsBuffer,
-                                onAskAiAboutScreen = {
-                                    viewModel.askAiAboutCapturedScreen()
-                                    navigateTo(JarvisRoute.CONVERSATIONS)
-                                },
+                                onAskAiAboutScreen = { viewModel.askAiAboutCapturedScreen(); navigateTo(JarvisRoute.CONVERSATIONS) },
                                 onClearScreenSnapshot = viewModel::clearScreenSnapshot,
                                 onExportAuditLogs = viewModel::exportAuditLogsText,
                                 onClearLogs = { viewModel.clearActionLogsProtected(hostActivity) }
@@ -321,22 +289,34 @@ fun JarvisAppShell(
                                 onSaveGeminiCredentials = viewModel::saveGeminiCredentials,
                                 onSaveCustomProvider = viewModel::saveCustomProvider,
                                 onTestCloudConnection = viewModel::testCloudConnection,
+                                onToggleMultiAgent = viewModel::setMultiAgentEnabled,
+                                onToggleEmotionIntel = viewModel::setEmotionalIntelligence,
                                 onWipeEncryptedVault = { viewModel.wipeEncryptedVault(hostActivity) },
                                 onToggleRequireCloudConsent = viewModel::setRequireCloudConsent,
                                 onSelectLanguage = viewModel::setLanguageCode,
                                 onToggleTtsAutoSpeak = viewModel::setTtsAutoSpeak,
                                 onToggleWakeWord = viewModel::toggleWakeWordService,
+                                onSaveCustomWakeWord = viewModel::setCustomWakeWord,
+                                onToggleContinuousConv = viewModel::setContinuousConversation,
+                                onSaveVoiceAuth = viewModel::saveVoiceAuth,
                                 onImportLocalModel = viewModel::importLocalModel,
                                 onDownloadLocalModel = { url -> viewModel.downloadLocalModel(url) },
                                 onSelectLocalModel = viewModel::selectLocalModel,
                                 onDeleteLocalModel = viewModel::deleteLocalModel,
                                 onUnloadLocalModel = viewModel::unloadLocalModelFromRam,
+                                onSwitchProfile = viewModel::switchUserProfile,
+                                onCreateProfile = viewModel::createUserProfile,
+                                onToggleEncryptMemories = viewModel::setEncryptNewMemories,
+                                onExportFullBackup = viewModel::exportFullBackupJson,
+                                onImportFullBackup = viewModel::importFullBackupJson,
+                                onPushCloudSync = viewModel::pushCloudSync,
+                                onPullCloudSync = viewModel::pullCloudSync,
+                                onTogglePersistentNotif = viewModel::setPersistentNotification,
+                                onCheckUpdates = viewModel::checkForAppUpdates,
                                 onRefreshPermissions = viewModel::refreshDeviceState,
                                 onToggleTrustedAutonomy = viewModel::setTrustedAutonomy,
                                 onToggleBiometricLock = viewModel::setBiometricLock,
-                                onToggleEmergencyDisable = { active ->
-                                    viewModel.setEmergencyDisableProtected(hostActivity, active)
-                                }
+                                onToggleEmergencyDisable = { active -> viewModel.setEmergencyDisableProtected(hostActivity, active) }
                             )
                         }
                     }
@@ -347,67 +327,27 @@ fun JarvisAppShell(
 }
 
 @Composable
-private fun GlassTopBar(
-    title: String,
-    subtitle: String,
-    isEmergency: Boolean,
-    onMenuClick: () -> Unit
-) {
+private fun GlassTopBar(title: String, subtitle: String, isEmergency: Boolean, onMenuClick: () -> Unit) {
     val colors = LocalJarvisColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onMenuClick) {
-            Icon(
-                imageVector = Icons.Rounded.Menu,
-                contentDescription = "Open navigation menu",
-                tint = colors.textPrimary
-            )
-        }
+    Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onMenuClick) { Icon(Icons.Rounded.Menu, contentDescription = "Open menu", tint = colors.textPrimary) }
         JarvisLogoMark(size = 26.dp)
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isEmergency) colors.danger else colors.accent
-            )
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, color = if (isEmergency) colors.danger else colors.accent)
         }
     }
 }
 
 @Composable
-private fun GlassBottomBar(
-    currentRoute: JarvisRoute,
-    onSelect: (JarvisRoute) -> Unit
-) {
+private fun GlassBottomBar(currentRoute: JarvisRoute, onSelect: (JarvisRoute) -> Unit) {
     val colors = LocalJarvisColors.current
     val bottomItems = JarvisRoute.entries.filter { it.showInBottomBar }
     val shape = RoundedCornerShape(26.dp)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(colors.glassSurfaceStrong)
-                .border(1.dp, colors.glassHighlight, shape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.glassSurfaceStrong).border(1.dp, colors.glassHighlight, shape).padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -415,26 +355,12 @@ private fun GlassBottomBar(
                 val selected = currentRoute == dest
                 val itemColor = if (selected) colors.accent else colors.textSecondary
                 Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
-                        .clickable { onSelect(dest) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent).clickable { onSelect(dest) }.padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = dest.title,
-                        tint = itemColor,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Icon(dest.icon, contentDescription = dest.title, tint = itemColor, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = dest.shortLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = itemColor,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    )
+                    Text(dest.shortLabel, style = MaterialTheme.typography.labelMedium, color = itemColor, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }

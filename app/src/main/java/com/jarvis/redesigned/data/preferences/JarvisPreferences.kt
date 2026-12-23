@@ -17,9 +17,7 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.jarvisDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "jarvis_preferences"
-)
+private val Context.jarvisDataStore: DataStore<Preferences> by preferencesDataStore(name = "jarvis_preferences")
 
 enum class ThemeMode(val label: String) {
     DARK("Carbon"),
@@ -42,6 +40,7 @@ enum class CloudProviderType { GEMINI, OPENAI_COMPATIBLE }
 
 enum class AssistantMode(val displayName: String, val aiDirective: String) {
     STANDARD("Standard", "Normal balanced assistant behavior."),
+    DEVELOPER("Developer", "Developer Mode active. Prioritize clean code, architecture, debugging, APIs, and technical precision."),
     GAMING("Gaming", "User is gaming. Keep responses ultra-brief (1-2 sentences) to avoid distractions and conserve memory."),
     STUDY("Study", "User is in Study focus mode. Give structured, high-yield academic explanations and concise definitions."),
     DRIVING("Driving", "User is driving. Keep replies very short, clear, and safe for voice playback."),
@@ -49,22 +48,10 @@ enum class AssistantMode(val displayName: String, val aiDirective: String) {
 }
 
 enum class AssistantPersonality(val displayName: String, val systemPromptTone: String) {
-    CLASSIC_JARVIS(
-        "Classic JARVIS",
-        "Speak with composed, crisp, subtly witty technical poise—like an intelligent executive assistant."
-    ),
-    TACTICAL_CONCISE(
-        "Tactical Concise",
-        "Zero fluff. Lead with direct answers, crisp bullet points, and telemetry-style clarity."
-    ),
-    WARM_MENTOR(
-        "Warm Mentor",
-        "Be supportive, clear, encouraging, and explain complex topics step by step."
-    ),
-    PLAYFUL_COMPANION(
-        "Playful Companion",
-        "Stay sharp and helpful with light, friendly wit and natural conversational flow."
-    )
+    CLASSIC_JARVIS("Classic JARVIS", "Speak with composed, crisp, subtly witty technical poise—like an intelligent executive assistant."),
+    TACTICAL_CONCISE("Tactical Concise", "Zero fluff. Lead with direct answers, crisp bullet points, and telemetry-style clarity."),
+    WARM_MENTOR("Warm Mentor", "Be supportive, clear, encouraging, and explain complex topics step by step."),
+    PLAYFUL_COMPANION("Playful Companion", "Stay sharp and helpful with light, friendly wit and natural conversational flow.")
 }
 
 data class JarvisSettings(
@@ -80,7 +67,6 @@ data class JarvisSettings(
     val requireCloudConsent: Boolean = true,
     val trustedAutonomyEnabled: Boolean = true,
     val emergencyDisableActive: Boolean = false,
-    // Phase 2
     val cloudProviderType: CloudProviderType = CloudProviderType.GEMINI,
     val geminiApiKey: String = "",
     val customProviderName: String = "Custom OpenAI-Compatible",
@@ -91,21 +77,30 @@ data class JarvisSettings(
     val selectedLocalModelPath: String = "",
     val languageCode: String = "AUTO",
     val ttsAutoSpeak: Boolean = true,
-    // Phase 3
     val assistantMode: AssistantMode = AssistantMode.STANDARD,
     val personality: AssistantPersonality = AssistantPersonality.CLASSIC_JARVIS,
     val briefingCity: String = "",
     val dailyBriefingScheduled: Boolean = false,
-    // Phase 4 Security
     val biometricLockEnabled: Boolean = false,
-    val keystoreEncrypted: Boolean = true
+    val keystoreEncrypted: Boolean = true,
+    val customWakeWord: String = "hey jarvis",
+    val continuousConversation: Boolean = false,
+    val voiceAuthEnabled: Boolean = false,
+    val voicePassphrase: String = "",
+    val multiAgentEnabled: Boolean = true,
+    val emotionalIntelligenceEnabled: Boolean = true,
+    val encryptNewMemories: Boolean = true,
+    val faceRecognitionConsent: Boolean = false,
+    val persistentNotificationEnabled: Boolean = false,
+    val activeProfileId: String = "default",
+    val githubUsername: String = "",
+    val githubToken: String = "",
+    val syncGistId: String = "",
+    val smartHomeBaseUrl: String = "",
+    val smartHomeToken: String = ""
 ) {
     val activeAccentHex: String
-        get() = if (accentPreset == AccentPreset.CUSTOM) {
-            ColorMath.normalizeHex(customAccentHex)
-        } else {
-            accentPreset.defaultHex
-        }
+        get() = if (accentPreset == AccentPreset.CUSTOM) ColorMath.normalizeHex(customAccentHex) else accentPreset.defaultHex
 }
 
 @Singleton
@@ -126,7 +121,6 @@ class JarvisPreferences @Inject constructor(
         val REQUIRE_CLOUD_CONSENT = booleanPreferencesKey("require_cloud_consent")
         val TRUSTED_AUTONOMY = booleanPreferencesKey("trusted_autonomy")
         val EMERGENCY_DISABLE = booleanPreferencesKey("emergency_disable")
-
         val CLOUD_PROVIDER_TYPE = stringPreferencesKey("cloud_provider_type")
         val LEGACY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val CUSTOM_PROVIDER_NAME = stringPreferencesKey("custom_provider_name")
@@ -137,42 +131,38 @@ class JarvisPreferences @Inject constructor(
         val LOCAL_MODEL_PATH = stringPreferencesKey("local_model_path")
         val LANGUAGE_CODE = stringPreferencesKey("language_code")
         val TTS_AUTO_SPEAK = booleanPreferencesKey("tts_auto_speak")
-
         val ASSISTANT_MODE = stringPreferencesKey("assistant_mode")
         val PERSONALITY = stringPreferencesKey("personality")
         val BRIEFING_CITY = stringPreferencesKey("briefing_city")
         val DAILY_BRIEFING_SCHEDULED = booleanPreferencesKey("daily_briefing_scheduled")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
+        val CUSTOM_WAKE_WORD = stringPreferencesKey("custom_wake_word")
+        val CONTINUOUS_CONVERSATION = booleanPreferencesKey("continuous_conversation")
+        val VOICE_AUTH_ENABLED = booleanPreferencesKey("voice_auth_enabled")
+        val MULTI_AGENT_ENABLED = booleanPreferencesKey("multi_agent_enabled")
+        val EMOTIONAL_INTELLIGENCE = booleanPreferencesKey("emotional_intelligence")
+        val ENCRYPT_NEW_MEMORIES = booleanPreferencesKey("encrypt_new_memories")
+        val FACE_CONSENT = booleanPreferencesKey("face_recognition_consent")
+        val PERSISTENT_NOTIF = booleanPreferencesKey("persistent_notification")
+        val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
+        val GITHUB_USERNAME = stringPreferencesKey("github_username")
+        val SYNC_GIST_ID = stringPreferencesKey("sync_gist_id")
+        val SMART_HOME_URL = stringPreferencesKey("smart_home_url")
     }
 
     private val vaultRevision = MutableStateFlow(0)
 
-    val settingsFlow: Flow<JarvisSettings> = combine(
-        context.jarvisDataStore.data,
-        vaultRevision
-    ) { prefs, _ ->
-        val encGemini = secureVault.getSecret(SecureVault.KEY_GEMINI_API)
-            .ifBlank { prefs[Keys.LEGACY_GEMINI_API_KEY].orEmpty() }
-        val encCustom = secureVault.getSecret(SecureVault.KEY_CUSTOM_API)
-            .ifBlank { prefs[Keys.LEGACY_CUSTOM_API_KEY].orEmpty() }
-
-        // Map any legacy bluish presets gracefully to the new zero-blue Stark Amber default
-        val parsedAccent = runCatching {
-            AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.AMBER_GOLD.name)
-        }.getOrDefault(AccentPreset.AMBER_GOLD)
+    val settingsFlow: Flow<JarvisSettings> = combine(context.jarvisDataStore.data, vaultRevision) { prefs, _ ->
+        val encGemini = secureVault.getSecret(SecureVault.KEY_GEMINI_API).ifBlank { prefs[Keys.LEGACY_GEMINI_API_KEY].orEmpty() }
+        val encCustom = secureVault.getSecret(SecureVault.KEY_CUSTOM_API).ifBlank { prefs[Keys.LEGACY_CUSTOM_API_KEY].orEmpty() }
+        val parsedAccent = runCatching { AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.AMBER_GOLD.name) }.getOrDefault(AccentPreset.AMBER_GOLD)
 
         JarvisSettings(
-            themeMode = runCatching {
-                ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
-            }.getOrDefault(ThemeMode.DARK),
+            themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK),
             accentPreset = parsedAccent,
             customAccentHex = ColorMath.normalizeHex(prefs[Keys.CUSTOM_ACCENT_HEX] ?: "#E5A93B"),
-            animationQuality = runCatching {
-                AnimationQuality.valueOf(prefs[Keys.ANIMATION_QUALITY] ?: AnimationQuality.ADAPTIVE.name)
-            }.getOrDefault(AnimationQuality.ADAPTIVE),
-            preferredAiMode = runCatching {
-                PreferredAiMode.valueOf(prefs[Keys.PREFERRED_AI_MODE] ?: PreferredAiMode.AUTO_FREE_FIRST.name)
-            }.getOrDefault(PreferredAiMode.AUTO_FREE_FIRST),
+            animationQuality = runCatching { AnimationQuality.valueOf(prefs[Keys.ANIMATION_QUALITY] ?: AnimationQuality.ADAPTIVE.name) }.getOrDefault(AnimationQuality.ADAPTIVE),
+            preferredAiMode = runCatching { PreferredAiMode.valueOf(prefs[Keys.PREFERRED_AI_MODE] ?: PreferredAiMode.AUTO_FREE_FIRST.name) }.getOrDefault(PreferredAiMode.AUTO_FREE_FIRST),
             selectedCloudProvider = prefs[Keys.CLOUD_PROVIDER] ?: "Gemini Free-Tier",
             selectedCloudModel = prefs[Keys.CLOUD_MODEL] ?: "gemini-2.5-flash",
             selectedLocalModel = prefs[Keys.LOCAL_MODEL] ?: "Not Installed",
@@ -180,9 +170,7 @@ class JarvisPreferences @Inject constructor(
             requireCloudConsent = prefs[Keys.REQUIRE_CLOUD_CONSENT] ?: true,
             trustedAutonomyEnabled = prefs[Keys.TRUSTED_AUTONOMY] ?: true,
             emergencyDisableActive = prefs[Keys.EMERGENCY_DISABLE] ?: false,
-            cloudProviderType = runCatching {
-                CloudProviderType.valueOf(prefs[Keys.CLOUD_PROVIDER_TYPE] ?: CloudProviderType.GEMINI.name)
-            }.getOrDefault(CloudProviderType.GEMINI),
+            cloudProviderType = runCatching { CloudProviderType.valueOf(prefs[Keys.CLOUD_PROVIDER_TYPE] ?: CloudProviderType.GEMINI.name) }.getOrDefault(CloudProviderType.GEMINI),
             geminiApiKey = encGemini,
             customProviderName = prefs[Keys.CUSTOM_PROVIDER_NAME] ?: "Custom OpenAI-Compatible",
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "https://api.groq.com/openai/v1",
@@ -192,16 +180,27 @@ class JarvisPreferences @Inject constructor(
             selectedLocalModelPath = prefs[Keys.LOCAL_MODEL_PATH] ?: "",
             languageCode = prefs[Keys.LANGUAGE_CODE] ?: "AUTO",
             ttsAutoSpeak = prefs[Keys.TTS_AUTO_SPEAK] ?: true,
-            assistantMode = runCatching {
-                AssistantMode.valueOf(prefs[Keys.ASSISTANT_MODE] ?: AssistantMode.STANDARD.name)
-            }.getOrDefault(AssistantMode.STANDARD),
-            personality = runCatching {
-                AssistantPersonality.valueOf(prefs[Keys.PERSONALITY] ?: AssistantPersonality.CLASSIC_JARVIS.name)
-            }.getOrDefault(AssistantPersonality.CLASSIC_JARVIS),
+            assistantMode = runCatching { AssistantMode.valueOf(prefs[Keys.ASSISTANT_MODE] ?: AssistantMode.STANDARD.name) }.getOrDefault(AssistantMode.STANDARD),
+            personality = runCatching { AssistantPersonality.valueOf(prefs[Keys.PERSONALITY] ?: AssistantPersonality.CLASSIC_JARVIS.name) }.getOrDefault(AssistantPersonality.CLASSIC_JARVIS),
             briefingCity = prefs[Keys.BRIEFING_CITY] ?: "",
             dailyBriefingScheduled = prefs[Keys.DAILY_BRIEFING_SCHEDULED] ?: false,
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
-            keystoreEncrypted = secureVault.isKeystoreReady()
+            keystoreEncrypted = secureVault.isKeystoreReady(),
+            customWakeWord = prefs[Keys.CUSTOM_WAKE_WORD] ?: "hey jarvis",
+            continuousConversation = prefs[Keys.CONTINUOUS_CONVERSATION] ?: false,
+            voiceAuthEnabled = prefs[Keys.VOICE_AUTH_ENABLED] ?: false,
+            voicePassphrase = secureVault.getSecret(SecureVault.KEY_VOICE_PASSPHRASE),
+            multiAgentEnabled = prefs[Keys.MULTI_AGENT_ENABLED] ?: true,
+            emotionalIntelligenceEnabled = prefs[Keys.EMOTIONAL_INTELLIGENCE] ?: true,
+            encryptNewMemories = prefs[Keys.ENCRYPT_NEW_MEMORIES] ?: true,
+            faceRecognitionConsent = prefs[Keys.FACE_CONSENT] ?: false,
+            persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIF] ?: false,
+            activeProfileId = prefs[Keys.ACTIVE_PROFILE_ID] ?: "default",
+            githubUsername = prefs[Keys.GITHUB_USERNAME] ?: "",
+            githubToken = secureVault.getSecret(SecureVault.KEY_GITHUB_TOKEN),
+            syncGistId = prefs[Keys.SYNC_GIST_ID] ?: "",
+            smartHomeBaseUrl = prefs[Keys.SMART_HOME_URL] ?: "",
+            smartHomeToken = secureVault.getSecret(SecureVault.KEY_SMART_HOME_TOKEN)
         )
     }
 
@@ -230,14 +229,8 @@ class JarvisPreferences @Inject constructor(
         vaultRevision.value += 1
     }
 
-    suspend fun updateTheme(mode: ThemeMode) {
-        context.jarvisDataStore.edit { it[Keys.THEME_MODE] = mode.name }
-    }
-
-    suspend fun updateAccent(preset: AccentPreset) {
-        context.jarvisDataStore.edit { it[Keys.ACCENT_PRESET] = preset.name }
-    }
-
+    suspend fun updateTheme(mode: ThemeMode) { context.jarvisDataStore.edit { it[Keys.THEME_MODE] = mode.name } }
+    suspend fun updateAccent(preset: AccentPreset) { context.jarvisDataStore.edit { it[Keys.ACCENT_PRESET] = preset.name } }
     suspend fun updateCustomAccentHex(hex: String) {
         val normalized = ColorMath.normalizeHex(hex)
         context.jarvisDataStore.edit {
@@ -245,15 +238,8 @@ class JarvisPreferences @Inject constructor(
             it[Keys.ACCENT_PRESET] = AccentPreset.CUSTOM.name
         }
     }
-
-    suspend fun updateAnimationQuality(quality: AnimationQuality) {
-        context.jarvisDataStore.edit { it[Keys.ANIMATION_QUALITY] = quality.name }
-    }
-
-    suspend fun updatePreferredAiMode(mode: PreferredAiMode) {
-        context.jarvisDataStore.edit { it[Keys.PREFERRED_AI_MODE] = mode.name }
-    }
-
+    suspend fun updateAnimationQuality(quality: AnimationQuality) { context.jarvisDataStore.edit { it[Keys.ANIMATION_QUALITY] = quality.name } }
+    suspend fun updatePreferredAiMode(mode: PreferredAiMode) { context.jarvisDataStore.edit { it[Keys.PREFERRED_AI_MODE] = mode.name } }
     suspend fun updateCloudConfig(provider: String, model: String, enabled: Boolean) {
         context.jarvisDataStore.edit {
             it[Keys.CLOUD_PROVIDER] = provider
@@ -261,7 +247,6 @@ class JarvisPreferences @Inject constructor(
             it[Keys.CLOUD_ENABLED] = enabled
         }
     }
-
     suspend fun updateCloudProviderType(type: CloudProviderType) {
         context.jarvisDataStore.edit {
             it[Keys.CLOUD_PROVIDER_TYPE] = type.name
@@ -271,7 +256,6 @@ class JarvisPreferences @Inject constructor(
             }
         }
     }
-
     suspend fun updateGeminiCredentials(apiKey: String, model: String) {
         secureVault.putSecret(SecureVault.KEY_GEMINI_API, apiKey.trim())
         context.jarvisDataStore.edit {
@@ -285,14 +269,7 @@ class JarvisPreferences @Inject constructor(
         }
         vaultRevision.value += 1
     }
-
-    suspend fun updateCustomProvider(
-        name: String,
-        baseUrl: String,
-        apiKey: String,
-        modelId: String,
-        isFreeTier: Boolean
-    ) {
+    suspend fun updateCustomProvider(name: String, baseUrl: String, apiKey: String, modelId: String, isFreeTier: Boolean) {
         secureVault.putSecret(SecureVault.KEY_CUSTOM_API, apiKey.trim())
         context.jarvisDataStore.edit {
             it.remove(Keys.LEGACY_CUSTOM_API_KEY)
@@ -301,59 +278,53 @@ class JarvisPreferences @Inject constructor(
             it[Keys.CUSTOM_BASE_URL] = baseUrl.trim().trimEnd('/')
             it[Keys.CUSTOM_MODEL_ID] = modelId.trim()
             it[Keys.CUSTOM_PROVIDER_FREE_TIER] = isFreeTier
-            if (it[Keys.CLOUD_PROVIDER_TYPE] == CloudProviderType.OPENAI_COMPATIBLE.name) {
-                it[Keys.CLOUD_PROVIDER] = cleanName
-            }
-            if (baseUrl.isNotBlank() && modelId.isNotBlank()) {
-                it[Keys.CLOUD_ENABLED] = true
-            }
+            if (it[Keys.CLOUD_PROVIDER_TYPE] == CloudProviderType.OPENAI_COMPATIBLE.name) it[Keys.CLOUD_PROVIDER] = cleanName
+            if (baseUrl.isNotBlank() && modelId.isNotBlank()) it[Keys.CLOUD_ENABLED] = true
         }
         vaultRevision.value += 1
     }
-
-    suspend fun updateRequireCloudConsent(require: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.REQUIRE_CLOUD_CONSENT] = require }
-    }
-
+    suspend fun updateRequireCloudConsent(require: Boolean) { context.jarvisDataStore.edit { it[Keys.REQUIRE_CLOUD_CONSENT] = require } }
     suspend fun updateLocalModel(name: String, path: String) {
         context.jarvisDataStore.edit {
             it[Keys.LOCAL_MODEL] = name.ifEmpty { "Not Installed" }
             it[Keys.LOCAL_MODEL_PATH] = path
         }
     }
-
-    suspend fun updateLanguageCode(code: String) {
-        context.jarvisDataStore.edit { it[Keys.LANGUAGE_CODE] = code }
-    }
-
-    suspend fun updateTtsAutoSpeak(enabled: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.TTS_AUTO_SPEAK] = enabled }
-    }
-
-    suspend fun updateAssistantMode(mode: AssistantMode) {
-        context.jarvisDataStore.edit { it[Keys.ASSISTANT_MODE] = mode.name }
-    }
-
-    suspend fun updatePersonality(personality: AssistantPersonality) {
-        context.jarvisDataStore.edit { it[Keys.PERSONALITY] = personality.name }
-    }
-
+    suspend fun updateLanguageCode(code: String) { context.jarvisDataStore.edit { it[Keys.LANGUAGE_CODE] = code } }
+    suspend fun updateTtsAutoSpeak(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.TTS_AUTO_SPEAK] = enabled } }
+    suspend fun updateAssistantMode(mode: AssistantMode) { context.jarvisDataStore.edit { it[Keys.ASSISTANT_MODE] = mode.name } }
+    suspend fun updatePersonality(personality: AssistantPersonality) { context.jarvisDataStore.edit { it[Keys.PERSONALITY] = personality.name } }
     suspend fun updateBriefingConfig(city: String, scheduled: Boolean) {
         context.jarvisDataStore.edit {
             it[Keys.BRIEFING_CITY] = city.trim()
             it[Keys.DAILY_BRIEFING_SCHEDULED] = scheduled
         }
     }
-
-    suspend fun updateTrustedAutonomy(enabled: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.TRUSTED_AUTONOMY] = enabled }
+    suspend fun updateTrustedAutonomy(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.TRUSTED_AUTONOMY] = enabled } }
+    suspend fun updateBiometricLock(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled } }
+    suspend fun setEmergencyDisable(active: Boolean) { context.jarvisDataStore.edit { it[Keys.EMERGENCY_DISABLE] = active } }
+    suspend fun updateCustomWakeWord(phrase: String) { context.jarvisDataStore.edit { it[Keys.CUSTOM_WAKE_WORD] = phrase.trim().lowercase().ifEmpty { "hey jarvis" } } }
+    suspend fun updateContinuousConversation(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.CONTINUOUS_CONVERSATION] = enabled } }
+    suspend fun updateVoiceAuth(enabled: Boolean, passphrase: String) {
+        secureVault.putSecret(SecureVault.KEY_VOICE_PASSPHRASE, passphrase.trim())
+        context.jarvisDataStore.edit { it[Keys.VOICE_AUTH_ENABLED] = enabled }
+        vaultRevision.value += 1
     }
-
-    suspend fun updateBiometricLock(enabled: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
+    suspend fun updateMultiAgent(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.MULTI_AGENT_ENABLED] = enabled } }
+    suspend fun updateEmotionalIntelligence(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.EMOTIONAL_INTELLIGENCE] = enabled } }
+    suspend fun updateEncryptNewMemories(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.ENCRYPT_NEW_MEMORIES] = enabled } }
+    suspend fun updateFaceConsent(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.FACE_CONSENT] = enabled } }
+    suspend fun updatePersistentNotification(enabled: Boolean) { context.jarvisDataStore.edit { it[Keys.PERSISTENT_NOTIF] = enabled } }
+    suspend fun updateActiveProfile(profileId: String) { context.jarvisDataStore.edit { it[Keys.ACTIVE_PROFILE_ID] = profileId } }
+    suspend fun updateGitHubConfig(username: String, token: String) {
+        if (token.isNotBlank()) secureVault.putSecret(SecureVault.KEY_GITHUB_TOKEN, token.trim())
+        context.jarvisDataStore.edit { it[Keys.GITHUB_USERNAME] = username.trim() }
+        vaultRevision.value += 1
     }
-
-    suspend fun setEmergencyDisable(active: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.EMERGENCY_DISABLE] = active }
+    suspend fun updateSyncGistId(gistId: String) { context.jarvisDataStore.edit { it[Keys.SYNC_GIST_ID] = gistId.trim() } }
+    suspend fun updateSmartHomeConfig(baseUrl: String, token: String) {
+        if (token.isNotBlank()) secureVault.putSecret(SecureVault.KEY_SMART_HOME_TOKEN, token.trim())
+        context.jarvisDataStore.edit { it[Keys.SMART_HOME_URL] = baseUrl.trim().trimEnd('/') }
+        vaultRevision.value += 1
     }
 }

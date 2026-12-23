@@ -13,9 +13,6 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Pure JVM-testable AES-256-GCM codec used by SecureVault.
- */
 object AesGcmCodec {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BIT_LENGTH = 128
@@ -43,10 +40,6 @@ object AesGcmCodec {
     }
 }
 
-/**
- * Phase 4 Hardware-Backed Android Keystore Vault.
- * Encrypts sensitive API keys at rest with AES-256-GCM using a non-exportable Keystore key.
- */
 @Singleton
 class SecureVault @Inject constructor(
     @ApplicationContext private val context: Context
@@ -58,14 +51,27 @@ class SecureVault @Inject constructor(
 
         const val KEY_GEMINI_API = "enc_gemini_api_key"
         const val KEY_CUSTOM_API = "enc_custom_api_key"
+        const val KEY_GITHUB_TOKEN = "enc_github_pat"
+        const val KEY_SMART_HOME_TOKEN = "enc_smart_home_token"
+        const val KEY_VOICE_PASSPHRASE = "enc_voice_passphrase"
     }
 
     private val prefs by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun isKeystoreReady(): Boolean {
-        return runCatching { getOrCreateSecretKey() != null }.getOrDefault(false)
+    fun isKeystoreReady(): Boolean = runCatching { getOrCreateSecretKey() != null }.getOrDefault(false)
+
+    fun encryptString(plainText: String): String {
+        if (plainText.isEmpty()) return ""
+        val key = getOrCreateSecretKey() ?: return plainText
+        return AesGcmCodec.encrypt(plainText, key)
+    }
+
+    fun decryptString(cipherText: String): String {
+        if (cipherText.isEmpty()) return ""
+        val key = getOrCreateSecretKey() ?: return cipherText
+        return AesGcmCodec.decrypt(cipherText, key) ?: cipherText
     }
 
     fun putSecret(keyName: String, plainValue: String) {
@@ -85,13 +91,9 @@ class SecureVault @Inject constructor(
         return AesGcmCodec.decrypt(payload, secretKey).orEmpty()
     }
 
-    fun hasSecret(keyName: String): Boolean {
-        return getSecret(keyName).isNotBlank()
-    }
+    fun hasSecret(keyName: String): Boolean = getSecret(keyName).isNotBlank()
 
-    fun clearAllSecrets() {
-        prefs.edit().clear().apply()
-    }
+    fun clearAllSecrets() { prefs.edit().clear().apply() }
 
     private fun getOrCreateSecretKey(): SecretKey? {
         return runCatching {

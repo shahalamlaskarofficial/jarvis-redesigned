@@ -25,124 +25,33 @@ class PermissionManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     fun canWriteSystemSettings(): Boolean = Settings.System.canWrite(context)
-
     fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
-
-    fun hasRecordAudioPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    fun hasNotificationPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
-
-    fun isNotificationListenerEnabled(): Boolean {
-        val enabledListeners = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        return enabledListeners.contains(context.packageName)
-    }
-
+    fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    fun hasCameraPermission(): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    fun hasContactsPermission(): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    fun hasBluetoothPermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED else true
+    fun hasNotificationPermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED else true
+    fun isNotificationListenerEnabled(): Boolean = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().contains(context.packageName)
     fun isAccessibilityServiceEnabled(): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        return enabledServices.contains("${context.packageName}/") &&
-            enabledServices.contains("JarvisAccessibilityService")
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled.contains("${context.packageName}/") && enabled.contains("JarvisAccessibilityService")
     }
 
     fun getAllStatuses(): List<PermissionStatusItem> = listOf(
-        PermissionStatusItem(
-            id = "RECORD_AUDIO",
-            title = "Microphone (Voice & Wake-Word)",
-            description = "Required for voice commands and transparent foreground wake-word listening.",
-            isGranted = hasRecordAudioPermission(),
-            isSpecialSetting = false
-        ),
-        PermissionStatusItem(
-            id = "WRITE_SETTINGS",
-            title = "Modify System Settings",
-            description = "Required for native screen brightness adjustment and Night mode dimming.",
-            isGranted = canWriteSystemSettings(),
-            isSpecialSetting = true
-        ),
-        PermissionStatusItem(
-            id = "NOTIFICATIONS",
-            title = "Post Notifications",
-            description = "Displays foreground voice/overlay indicators and scheduled daily briefings.",
-            isGranted = hasNotificationPermission(),
-            isSpecialSetting = false
-        ),
-        PermissionStatusItem(
-            id = "OVERLAY",
-            title = "Display Over Other Apps",
-            description = "Enables the draggable JARVIS floating assistant bubble.",
-            isGranted = canDrawOverlays(),
-            isSpecialSetting = true
-        ),
-        PermissionStatusItem(
-            id = "NOTIFICATION_LISTENER",
-            title = "Smart Notification Access",
-            description = "Optional: lets JARVIS summarize active notifications in your Daily Briefing.",
-            isGranted = isNotificationListenerEnabled(),
-            isSpecialSetting = true
-        ),
-        PermissionStatusItem(
-            id = "ACCESSIBILITY",
-            title = "Screen Understanding (Accessibility)",
-            description = "Optional: reads non-password on-screen text strictly when you ask JARVIS.",
-            isGranted = isAccessibilityServiceEnabled(),
-            isSpecialSetting = true
-        )
+        PermissionStatusItem("RECORD_AUDIO", "Microphone (Voice & Wake-Word)", "Voice commands, continuous conversation & wake-word.", hasRecordAudioPermission(), false),
+        PermissionStatusItem("CAMERA", "Camera (Vision, OCR & Scanner)", "On-device ML Kit OCR, object recognition & document scanning.", hasCameraPermission(), false),
+        PermissionStatusItem("READ_CONTACTS", "Contacts Lookup", "Find contact numbers for SMS, Dialer, and Call commands.", hasContactsPermission(), false),
+        PermissionStatusItem("BLUETOOTH_CONNECT", "Paired Bluetooth Devices", "Inspect connected/paired external Bluetooth devices.", hasBluetoothPermission(), false),
+        PermissionStatusItem("WRITE_SETTINGS", "Modify System Settings", "Native screen brightness control and Night mode dimming.", canWriteSystemSettings(), true),
+        PermissionStatusItem("NOTIFICATIONS", "Post Notifications", "Reminders, daily briefing alerts & persistent lockscreen controls.", hasNotificationPermission(), false),
+        PermissionStatusItem("OVERLAY", "Display Over Other Apps", "Draggable JARVIS floating assistant bubble.", canDrawOverlays(), true),
+        PermissionStatusItem("NOTIFICATION_LISTENER", "Smart Notification Access", "Reads & summarizes active notifications (OTPs auto-redacted).", isNotificationListenerEnabled(), true),
+        PermissionStatusItem("ACCESSIBILITY", "Screen Understanding & Automation", "On-demand screen reader (password fields always skipped).", isAccessibilityServiceEnabled(), true)
     )
 
-    fun openWriteSettingsScreen() {
-        val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-            data = Uri.parse("package:${context.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
-    fun openOverlaySettingsScreen() {
-        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-            data = Uri.parse("package:${context.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
-    fun openNotificationListenerSettings() {
-        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
-    fun openAccessibilitySettings() {
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
-    fun openAppDetailsSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:${context.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
+    fun openWriteSettingsScreen() { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun openOverlaySettingsScreen() { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun openNotificationListenerSettings() { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun openAccessibilitySettings() { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun openAppDetailsSettings() { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

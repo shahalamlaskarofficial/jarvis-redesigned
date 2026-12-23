@@ -7,6 +7,9 @@ import com.jarvis.redesigned.data.local.dao.ActionLogDao
 import com.jarvis.redesigned.data.local.dao.MemoryDao
 import com.jarvis.redesigned.data.local.dao.MessageDao
 import com.jarvis.redesigned.data.local.dao.SkillDao
+import com.jarvis.redesigned.data.local.dao.SmartDeviceDao
+import com.jarvis.redesigned.data.local.dao.TaskDao
+import com.jarvis.redesigned.data.local.dao.UserProfileDao
 import com.jarvis.redesigned.data.local.dao.WorkflowDao
 import dagger.Module
 import dagger.Provides
@@ -31,20 +34,14 @@ object AppModule {
         ).fallbackToDestructiveMigration().build()
     }
 
-    @Provides
-    fun provideMessageDao(db: JarvisDatabase): MessageDao = db.messageDao()
-
-    @Provides
-    fun provideMemoryDao(db: JarvisDatabase): MemoryDao = db.memoryDao()
-
-    @Provides
-    fun provideActionLogDao(db: JarvisDatabase): ActionLogDao = db.actionLogDao()
-
-    @Provides
-    fun provideWorkflowDao(db: JarvisDatabase): WorkflowDao = db.workflowDao()
-
-    @Provides
-    fun provideSkillDao(db: JarvisDatabase): SkillDao = db.skillDao()
+    @Provides fun provideMessageDao(db: JarvisDatabase): MessageDao = db.messageDao()
+    @Provides fun provideMemoryDao(db: JarvisDatabase): MemoryDao = db.memoryDao()
+    @Provides fun provideActionLogDao(db: JarvisDatabase): ActionLogDao = db.actionLogDao()
+    @Provides fun provideWorkflowDao(db: JarvisDatabase): WorkflowDao = db.workflowDao()
+    @Provides fun provideSkillDao(db: JarvisDatabase): SkillDao = db.skillDao()
+    @Provides fun provideTaskDao(db: JarvisDatabase): TaskDao = db.taskDao()
+    @Provides fun provideSmartDeviceDao(db: JarvisDatabase): SmartDeviceDao = db.smartDeviceDao()
+    @Provides fun provideUserProfileDao(db: JarvisDatabase): UserProfileDao = db.userProfileDao()
 
     @Provides
     @Singleton

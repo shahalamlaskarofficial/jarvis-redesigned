@@ -2,33 +2,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network state for online/offline AI routing -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- Native Android controls -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Phase 2: Voice input & transparent foreground wake-word service -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-
-    <!-- Phase 3: Floating overlay bubble (user-granted special permission) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-
-    <!-- Phase 4: Biometric verification for sensitive operations -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- Special permissions requested explicitly by user in Permission Manager -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Discover launchable apps & speech recognition services cleanly -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -54,19 +50,37 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <intent-filter android:label="Ask JARVIS">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="jarvis" />
+            </intent-filter>
         </activity>
 
-        <!-- Phase 2: Foreground Voice Wake-Word Service -->
         <service
             android:name=".core.voice.JarvisVoiceService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Phase 3: Floating Assistant Overlay Bubble -->
         <service
             android:name=".core.overlay.JarvisOverlayService"
             android:exported="false"
@@ -76,7 +90,6 @@
                 android:value="User-enabled floating assistant quick-access bubble" />
         </service>
 
-        <!-- Phase 3: Smart Notifications Reader (User-Authorized) -->
         <service
             android:name=".core.notifications.JarvisNotificationListenerService"
             android:exported="true"
@@ -87,7 +100,6 @@
             </intent-filter>
         </service>
 
-        <!-- Phase 3: Authorized On-Demand Screen Context Reader -->
         <service
             android:name=".core.screen.JarvisAccessibilityService"
             android:exported="true"
@@ -100,6 +112,27 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/jarvis_accessibility_config" />
         </service>
+
+        <receiver
+            android:name=".core.widget.JarvisWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/jarvis_widget_info" />
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>

@@ -1,7 +1,9 @@
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keep class com.jarvis.redesigned.data.local.entity.** { *; }
 -keep class com.google.mediapipe.** { *; }
+-keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mediapipe.**
+-dontwarn com.google.mlkit.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**

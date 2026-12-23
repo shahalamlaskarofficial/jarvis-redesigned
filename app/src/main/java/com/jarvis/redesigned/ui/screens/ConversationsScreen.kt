@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -89,183 +89,61 @@ fun ConversationsScreen(
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    val micLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        onRefreshPermissions()
-        if (granted) onToggleVoice()
-    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> onRefreshPermissions(); if (granted) onToggleVoice() }
     val hasMicPerm = state.permissions.firstOrNull { it.id == "RECORD_AUDIO" }?.isGranted == true
 
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
-        }
-    }
+    LaunchedEffect(state.messages.size) { if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex) }
 
-    fun send() {
-        val text = input.trim()
-        if (text.isNotEmpty()) {
-            onSendMessage(text)
-            input = ""
-        }
-    }
+    fun send() { val text = input.trim(); if (text.isNotEmpty()) { onSendMessage(text); input = "" } }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatusPill(
-                text = state.activeEngineSummary,
-                dotColor = if (state.telemetry.isOnline) colors.success else colors.warning
-            )
-            if (state.messages.isNotEmpty()) {
-                IconButton(onClick = onClearHistory) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Clear conversation",
-                        tint = colors.textSecondary
-                    )
-                }
-            }
+    Column(modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            StatusPill("${state.activeEngineSummary} · ${state.lastDetectedEmotion.label}", if (state.telemetry.isOnline) colors.success else colors.warning)
+            if (state.messages.isNotEmpty()) IconButton(onClick = onClearHistory) { Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = colors.textSecondary) }
         }
 
         if (state.messages.isEmpty()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         JarvisLogoMark(size = 52.dp)
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "How can I assist you?",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary
-                        )
+                        Text("How can I assist you?", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Offline Native Engine + Optional Local & Cloud AI",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
-                        )
+                        Text("Multi-Agent · Offline Smart Engine · Local & Cloud AI", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                     }
                 }
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        BentoTile(
-                            title = "Quick Math",
-                            subtitle = "18% of 2450",
-                            icon = Icons.Rounded.Calculate,
-                            onClick = { onSendMessage("What is 18% of 2450?") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoTile(
-                            title = "Unit Convert",
-                            subtitle = "12 km to miles",
-                            icon = Icons.Rounded.SwapHoriz,
-                            onClick = { onSendMessage("Convert 12 km to miles") },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BentoTile("Multi-Agent", "Parallel plan", Icons.Rounded.AutoAwesome, highlight = true, onClick = { onSendMessage("multi-agent build a study schedule for finals") }, modifier = Modifier.weight(1f))
+                        BentoTile("Deep Research", "Quantum computing", Icons.Rounded.Search, onClick = { onSendMessage("research quantum computing") }, modifier = Modifier.weight(1f))
                     }
                 }
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        BentoTile(
-                            title = "Daily Briefing",
-                            subtitle = "Status & weather",
-                            icon = Icons.Rounded.WbSunny,
-                            onClick = { onSendMessage("daily briefing") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoTile(
-                            title = "Study Concept",
-                            subtitle = "Newton's 2nd law",
-                            icon = Icons.Rounded.Psychology,
-                            onClick = { onSendMessage("Explain Newton's second law") },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BentoTile("Quick Math", "18% of 2450", Icons.Rounded.Calculate, onClick = { onSendMessage("What is 18% of 2450?") }, modifier = Modifier.weight(1f))
+                        BentoTile("Unit Convert", "12 km to miles", Icons.Rounded.SwapHoriz, onClick = { onSendMessage("Convert 12 km to miles") }, modifier = Modifier.weight(1f))
                     }
                 }
+                item { BentoTile("Study Concept", "Newton's 2nd law (100% offline)", Icons.Rounded.Psychology, onClick = { onSendMessage("Explain Newton's second law") }, modifier = Modifier.fillMaxWidth()) }
             }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(state.messages, key = { it.id }) { msg ->
                     val isUser = msg.isFromUser
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-                    ) {
-                        GlassCard(
-                            modifier = Modifier.fillMaxWidth(if (isUser) 0.84f else 0.92f),
-                            cornerRadius = 18.dp,
-                            borderColor = if (isUser) colors.accent.copy(alpha = 0.55f) else null,
-                            padding = PaddingValues(13.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isUser) "YOU" else msg.providerName.uppercase(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isUser) colors.accent else colors.accentSecondary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = if (msg.isOffline) "OFFLINE" else "ONLINE",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (msg.isOffline) colors.warning else colors.success
-                                )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(if (isUser) 0.84f else 0.92f), cornerRadius = 18.dp, borderColor = if (isUser) colors.accent.copy(alpha = 0.55f) else null, padding = PaddingValues(13.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                val meta = if (isUser) "YOU" else buildString { append(msg.providerName.uppercase()); if (msg.qualityScore > 0) append(" · Q${msg.qualityScore}%") }
+                                Text(meta, style = MaterialTheme.typography.labelMedium, color = if (isUser) colors.accent else colors.accentSecondary, modifier = Modifier.weight(1f))
+                                Text(if (msg.isOffline) "OFFLINE" else "ONLINE", style = MaterialTheme.typography.labelMedium, color = if (msg.isOffline) colors.warning else colors.success)
                                 if (!isUser) {
-                                    IconButton(
-                                        onClick = { onSpeakMessage(msg.content) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.VolumeUp, contentDescription = "Speak", tint = colors.accent, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(
-                                        onClick = { clipboard.setText(AnnotatedString(msg.content)) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
-                                    }
+                                    IconButton(onClick = { onSpeakMessage(msg.content) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.VolumeUp, contentDescription = "Speak", tint = colors.accent, modifier = Modifier.size(16.dp)) }
+                                    IconButton(onClick = { clipboard.setText(AnnotatedString(msg.content)) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = colors.textSecondary, modifier = Modifier.size(15.dp)) }
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = msg.content,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textPrimary
-                            )
+                            Text(msg.content, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                         }
                     }
                 }
@@ -273,45 +151,26 @@ fun ConversationsScreen(
         }
 
         if (state.quickWebSearchQuery != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassActionPill("Search Web", Icons.Rounded.Search, highlight = true, onClick = onQuickWebSearch)
                 GlassActionPill("Setup Free AI", Icons.Rounded.Settings, onClick = onOpenSettings)
             }
         }
 
         state.pendingCloudConsent?.let { consent ->
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                borderColor = colors.warning,
-                padding = PaddingValues(12.dp)
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), borderColor = colors.warning, padding = PaddingValues(12.dp)) {
                 Text("Allow sending request to ${consent.providerName} (${consent.modelName})?", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onApproveCloudConsent(false) }, shape = RoundedCornerShape(10.dp)) { Text("Allow Once") }
-                    if (consent.isFreeTierDeclared) {
-                        OutlinedButton(onClick = { onApproveCloudConsent(true) }, shape = RoundedCornerShape(10.dp)) { Text("Always") }
-                    }
+                    if (consent.isFreeTierDeclared) OutlinedButton(onClick = { onApproveCloudConsent(true) }, shape = RoundedCornerShape(10.dp)) { Text("Always") }
                     OutlinedButton(onClick = onDismissCloudConsent, shape = RoundedCornerShape(10.dp)) { Text("Cancel") }
                 }
             }
         }
 
         state.pendingActionProposal?.let { proposed ->
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                borderColor = colors.accent,
-                padding = PaddingValues(12.dp)
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), borderColor = colors.accent, padding = PaddingValues(12.dp)) {
                 Text("Confirm proposed action: \"$proposed\"", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -323,61 +182,28 @@ fun ConversationsScreen(
 
         state.pendingPermissionId?.let { permId ->
             Button(
-                onClick = {
-                    if (permId == "RECORD_AUDIO") micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    else onGrantPermission(permId)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                onClick = { if (permId == "RECORD_AUDIO") micLauncher.launch(Manifest.permission.RECORD_AUDIO) else onGrantPermission(permId) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.warning),
                 shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Grant Required Android Permission")
-            }
+            ) { Text("Grant Required Android Permission") }
         }
 
-        // Sleek Floating Pill Composer
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp, top = 4.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(colors.glassSurfaceStrong)
-                .border(1.dp, colors.glassHighlight, RoundedCornerShape(26.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp, top = 4.dp).clip(RoundedCornerShape(26.dp)).background(colors.glassSurfaceStrong).border(1.dp, colors.glassHighlight, RoundedCornerShape(26.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = {
-                    if (hasMicPerm || state.voiceState.isListening) onToggleVoice()
-                    else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                },
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (state.voiceState.isListening) colors.success.copy(alpha = 0.22f) else colors.glassSurface)
+                onClick = { if (hasMicPerm || state.voiceState.isListening) onToggleVoice() else micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                modifier = Modifier.size(38.dp).clip(CircleShape).background(if (state.voiceState.isListening) colors.success.copy(alpha = 0.22f) else colors.glassSurface)
             ) {
-                Icon(
-                    imageVector = if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                    contentDescription = "Voice input",
-                    tint = if (state.voiceState.isListening) colors.success else colors.accent,
-                    modifier = Modifier.size(19.dp)
-                )
+                Icon(if (state.voiceState.isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic, contentDescription = "Voice", tint = if (state.voiceState.isListening) colors.success else colors.accent, modifier = Modifier.size(19.dp))
             }
             Spacer(modifier = Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (input.isEmpty()) {
-                    Text(
-                        text = if (state.voiceState.isListening) "Listening..." else "Message JARVIS...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted
-                    )
-                }
+                if (input.isEmpty()) Text(if (state.voiceState.isListening) "Listening..." else "Message JARVIS (or prefix 'multi-agent')...", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                 BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
+                    value = input, onValueChange = { input = it }, singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -386,19 +212,8 @@ fun ConversationsScreen(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            IconButton(
-                onClick = { send() },
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Send,
-                    contentDescription = "Send",
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+            IconButton(onClick = { send() }, modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.accent)) {
+                Icon(Icons.Rounded.Send, contentDescription = "Send", tint = colors.onAccent, modifier = Modifier.size(18.dp))
             }
         }
     }
