@@ -52,8 +52,8 @@ object CommandParser {
     private val calendarRegex = Regex("^(?:add calendar event|schedule event|create event|add to calendar)\\s+(.+)$", RegexOption.IGNORE_CASE)
     private val contactRegex = Regex("^(?:find contact|contact|lookup contact)\\s+(.+)$", RegexOption.IGNORE_CASE)
     private val emailRegex = Regex("^(?:email|send email to|compose email to)\\s+(\\S+)(?:\\s+(?:about|subject)\\s+(.+))?$", RegexOption.IGNORE_CASE)
-    private val smartHomeOnRegex = Regex("^(?:turn on|switch on)\\s+(?:the\\s+)?(.+?(?:light|lamp|fan|plug|ac|heater|tv|scene).*)$", RegexOption.IGNORE_CASE)
-    private val smartHomeOffRegex = Regex("^(?:turn off|switch off)\\s+(?:the\\s+)?(.+?(?:light|lamp|fan|plug|ac|heater|tv|scene).*)$", RegexOption.IGNORE_CASE)
+    private val smartHomeOnRegex = Regex("^(?:turn on|switch on)\\s+(?:the\\s+)?(.+?\\b(?:light|lights|lamp|fan|plug|ac|heater|tv|scene)\\b.*)$", RegexOption.IGNORE_CASE)
+    private val smartHomeOffRegex = Regex("^(?:turn off|switch off)\\s+(?:the\\s+)?(.+?\\b(?:light|lights|lamp|fan|plug|ac|heater|tv|scene)\\b.*)$", RegexOption.IGNORE_CASE)
     private val sensitiveExternalRegex = Regex("^(?:send\\s+(?:a\\s+)?(?:message|sms|whatsapp)|delete\\s+(?:file|all|my)|call\\s+|dial\\s+|buy\\s+|purchase\\s+).+$", RegexOption.IGNORE_CASE)
 
     fun stripFillers(raw: String): String {
@@ -80,6 +80,10 @@ object CommandParser {
         if (lower in setOf("read clipboard", "what is on my clipboard", "clipboard", "paste clipboard")) return ParsedCommand.ReadClipboard
         if (lower.contains("speed test") || lower.contains("internet speed") || lower == "test speed") return ParsedCommand.RunSpeedTest
 
+        if (flashlightOnRegex.matches(lower)) return ParsedCommand.Flashlight(true)
+        if (flashlightOffRegex.matches(lower)) return ParsedCommand.Flashlight(false)
+        if (flashlightToggleRegex.matches(lower)) return ParsedCommand.Flashlight(null)
+
         smartHomeOnRegex.matchEntire(text)?.let { return ParsedCommand.ControlSmartDevice(it.groupValues[1].trim(), true) }
         smartHomeOffRegex.matchEntire(text)?.let { return ParsedCommand.ControlSmartDevice(it.groupValues[1].trim(), false) }
 
@@ -105,9 +109,6 @@ object CommandParser {
         iLiveInRegex.matchEntire(text)?.let { return ParsedCommand.RememberFact("City", it.groupValues[1].trim()) }
         rememberRegex.matchEntire(text)?.let { return ParsedCommand.RememberFact(it.groupValues[1].trim(), it.groupValues[2].trim()) }
 
-        if (flashlightOnRegex.matches(lower)) return ParsedCommand.Flashlight(true)
-        if (flashlightOffRegex.matches(lower)) return ParsedCommand.Flashlight(false)
-        if (flashlightToggleRegex.matches(lower)) return ParsedCommand.Flashlight(null)
 
         timerRegex.find(text)?.let { m ->
             val value = m.groupValues[1].toIntOrNull() ?: 0
