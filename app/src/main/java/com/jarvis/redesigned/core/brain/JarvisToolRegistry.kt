@@ -45,7 +45,7 @@ data class LocalToolCall(
  */
 object JarvisToolSchemas {
 
-    private val jsonFenceRegex = Regex("\\{\\s*\"tool\"\\s*:\\s*\"[^\"]+\"[\\s\\S]*?\\}")
+    private val toolStartRegex = Regex("\\{\\s*\"tool\"\\s*:")
 
     fun buildGeminiToolsPayload(): JSONArray {
         val declarations = JSONArray().apply {
@@ -97,9 +97,42 @@ Otherwise answer naturally as J.A.R.V.I.S. in 1-3 crisp sentences.
 """.trim()
 
     fun extractLocalToolCall(rawOutput: String): LocalToolCall? {
-        val match = jsonFenceRegex.find(rawOutput) ?: return null
+        val startMatch = toolStartRegex.find(rawOutput) ?: return null
+        val startIdx = startMatch.range.first
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var endIdx = -1
+
+        for (i in startIdx until rawOutput.length) {
+            val ch = rawOutput[i]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) {
+                            endIdx = i
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        if (endIdx <= startIdx) return null
+        val jsonSlice = rawOutput.substring(startIdx, endIdx + 1)
         return runCatching {
-            val obj = JSONObject(match.value)
+            val obj = JSONObject(jsonSlice)
             val name = obj.optString("tool").trim()
             if (name.isEmpty()) return@runCatching null
             val args = obj.optJSONObject("args") ?: JSONObject()
