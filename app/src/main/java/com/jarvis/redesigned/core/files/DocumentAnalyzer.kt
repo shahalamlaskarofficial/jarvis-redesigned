@@ -106,7 +106,7 @@ class DocumentAnalyzer @Inject constructor(
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
                 val buf = CharArray(2048)
-                var read: Int
+                var read = 0
                 while (reader.read(buf).also { read = it } != -1 && sb.length < maxChars) {
                     val allowed = minOf(read, maxChars - sb.length)
                     sb.append(buf, 0, allowed)

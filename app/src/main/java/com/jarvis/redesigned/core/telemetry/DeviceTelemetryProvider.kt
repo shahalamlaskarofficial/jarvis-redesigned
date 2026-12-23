@@ -134,8 +134,6 @@ class DeviceTelemetryProvider @Inject constructor(
                 val stream = resp.body?.byteStream()
                 val buf = ByteArray(16 * 1024)
                 var read = 0
-
-
                 while (stream != null && stream.read(buf).also { read = it } != -1) totalBytes += read
             }
             val elapsedSec = ((System.nanoTime() - dlStart) / 1_000_000_000.0).coerceAtLeast(0.05)

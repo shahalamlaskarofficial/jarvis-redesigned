@@ -127,7 +127,7 @@ class LocalModelManager @Inject constructor(
                 FileOutputStream(destFile).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var copied = 0L
-                    var read: Int
+                    var read = 0
                     while (input.read(buffer).also { read = it } != -1) {
                         output.write(buffer, 0, read)
                         copied += read
@@ -183,7 +183,7 @@ class LocalModelManager @Inject constructor(
                         FileOutputStream(tempFile).use { output ->
                             val buffer = ByteArray(16 * 1024)
                             var downloaded = 0L
-                            var read: Int
+                            var read = 0
                             while (input.read(buffer).also { read = it } != -1) {
                                 output.write(buffer, 0, read)
                                 downloaded += read
