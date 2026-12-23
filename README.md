@@ -1,28 +1,22 @@
-# JARVIS – Redesigned (v5.0.0 — Complete 150-Feature Edition)
+# JARVIS – Redesigned (`v6.0.0` — True Iron Man Core)
 
-Free-first, modular, eye-comfortable Android AI assistant built for **100% mobile-only development** using Android + GitHub + GitHub Actions.
+An intelligent, clutter-free, free-first Android AI assistant built around **real function calling**, an **offline multi-action neural brain**, **Iron Man 3 particle-wave holographic animations**, and a **calibrated British J.A.R.V.I.S. voice**.
 
-## Organized 5-Tab Workspace Architecture
-1. **Core (Command Center):** Orbital Chronograph Core, live RMS Voice Waveform, Proactive Suggestion banner, Voice/Wake/Orb controls, Console with Quality Score + Speak/Copy, Focus & Developer Mode switcher, 2x2 Bento Intelligence Hub, 4x2 Hardware & Media Quick Controls, and pinned Command Capsule.
-2. **Chat (Conversations):** Multi-Agent Parallel Swarm (`multi-agent ...`), Emotion-aware tone detection, Response Quality Evaluation, Offline Smart Engine (math/units/study), Local LiteRT LLM, and Optional Cloud AI (Gemini + OpenAI-Compatible) with Network Failure Recovery.
-3. **Tools (Unified Intelligence Hub):**
-   - **Vision:** On-device ML Kit Camera/Gallery OCR, Object Recognition, Consent-based Face Detection, Document Scanner-to-PDF, and Multimodal VQA.
-   - **Research:** Keyless Free Deep Research (Wikipedia + DuckDuckGo), Live Website HTML Analyzer, Fact Verification, Live News RSS Monitor, and Multi-Page PDF / Markdown Document Generator.
-   - **Dev Lab:** GitHub Repo & CI Actions Manager, Live HTTP API Tester (GET/POST/PUT/DELETE + Latency), Static Code Reviewer/Debugger, and Terminal/Git/Gradle/Termux Assistant.
-   - **Home & Tasks:** Autonomous Multi-Step Goal Planner, Prioritized Task Queue with Auto-Retry Recovery, Scheduled WorkManager Reminders, and Smart Home Control (Home Assistant REST + HTTPS Webhooks).
-4. **Monitor (System & Comms):** Battery %, Temperature (°C), RAM, Internal Storage (GB), Internet Speed Test, Battery Optimization Tips, Paired External Bluetooth Devices, 9-item Permission Dashboard, Clipboard/SMS/Email/Dialer/Calendar Quick Comms, Smart Notifications (OTP redaction), Authorized Screen Reader, and Security Audit Logs.
-5. **Settings (5 Organized Tabs):**
-   - **Theme:** Zero-blue Matte Carbon / Obsidian / Alabaster surfaces + Stark Amber / Crimson / Emerald / Titanium / Orchid + Interactive HSL/Hex **Custom Color Studio**.
-   - **AI:** Multi-Agent, Emotional Intelligence, Free-First Routing, Keystore-Encrypted Gemini & OpenAI-Compatible Providers, and Local LiteRT `.task`/`.bin` Model Manager.
-   - **Voice:** Custom Wake Word, Continuous Conversation, Voice Interruption Barge-In, Voice Passphrase Auth, Multilingual (EN/HI/AS/BN), Personalities, Persistent Lock-Screen Notification & Daily Briefing.
-   - **Sync:** Multiple User Profiles, AES-256 Encrypted Memory Vault, Full JSON Backup/Restore, and Private GitHub Gist Cross-Device Cloud Sync.
-   - **Safe:** Android Keystore AES-256-GCM Vault, Biometric Guard, Emergency Lockdown, Module Update Checker, and Deep-Link API (`jarvis://command?q=...`).
-
-## Android Ecosystem Integrations
-- **Home-Screen & Lock-Screen Widget** (`JarvisWidgetProvider`)
-- **Android Share Target** (share text/URLs from any app to JARVIS)
-- **Other-App Text Selection** (highlight text anywhere -> **Ask JARVIS**)
-- **Deep Linking & External API** (`jarvis://command?q=...`)
+## What Makes v6.0 Different
+1. **True Offline Multi-Action Brain (`OfflineNeuralBrain` + `LocalLlmProvider`):**
+   - Speak naturally even with **zero internet**: *"It's late, dim my screen, mute audio, and wake me up at 6:30 AM"* — JARVIS decomposes your sentence and executes all 3 actions natively in one turn with inline confirmation pills (`✓ Brightness 15%`, `✓ Volume Muted`, `✓ Alarm 06:30`).
+   - Passively learns personal facts (`"My physics exam is next Monday"` -> auto-saves to AES-256 encrypted memory).
+   - Import any quantized `.task` / `.bin` on-device LLM (Gemma 3 1B / Qwen 2.5 1.5B) for offline conversational reasoning AND offline JSON tool execution.
+2. **Real Native Cloud Function Calling (`Gemini 3.8 Flash` Free Tier):**
+   - Uses genuine Gemini `functionDeclarations` & parallel multi-tool execution (`gemini-3.8-flash` with automatic fallback to `gemini-3.5-flash-lite` & `gemini-4-hydrogen`), plus OpenAI-compatible providers (Groq, OpenRouter, Ollama).
+   - Zero annoying per-message consent banners for your own free-tier key; strict Biometric/Confirmation guards remain active for sensitive actions.
+3. **Iron Man 3 Particle-Wave Orb & Calibrated British Voice:**
+   - Fluid 3D undulating particle-wave ribbon mesh + rotating hexagonal honeycomb core that morphs live between **Boot**, **Idle**, **Listening Mic**, **Processing Radar**, and **Speaking Ripple** states — paired with a Stark **POWER LEVEL** HUD telemetry strip and pure-Kotlin PCM acoustic chimes.
+   - Auto-selects the best offline British English (`en-GB`) male Android TTS voice calibrated to `pitch 0.88`, `rate 0.94`, with full Voice Studio sliders and a **Test JARVIS Intro** button.
+4. **Radical UX Simplification (3 Ultra-Clean Screens):**
+   - **Stage:** Full-focus Particle Orb + Live Conversation Stream + Inline Camera/Photo/PDF Attach & Mic Capsule.
+   - **Hub:** `Memory` (AES-256 encrypted + GitHub Gist Sync) · `Routines` (Workflows + Tasks + Reminders) · `Tools` (Daily Briefing, Smart Home, Dev Lab, PDF Generator, Skills, Speed Test).
+   - **Settings:** `Brain` · `Voice & Look` (Zero-Blue Matte Carbon + Stark Amber / IM3 Holo / Custom Color Studio) · `System` (Health, Permissions, Biometrics, Keystore Vault, Emergency Lockdown).
 
 ## Developer
 - **Author:** Shah Alam Laskar

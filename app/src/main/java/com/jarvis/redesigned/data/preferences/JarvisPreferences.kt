@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jarvis.redesigned.core.security.SecureVault
@@ -29,6 +30,7 @@ enum class AccentPreset(val displayName: String, val defaultHex: String) {
     AMBER_GOLD("Stark Amber", "#E5A93B"),
     CRIMSON_EMBER("Crimson", "#E06C75"),
     EMERALD_JADE("Emerald", "#3CC18A"),
+    HOLO_TEAL("IM3 Holo", "#2EA89C"),
     TITANIUM("Titanium", "#D4D4D8"),
     ROYAL_ORCHID("Orchid", "#B686F0"),
     CUSTOM("Custom", "#E5A93B")
@@ -39,19 +41,22 @@ enum class PreferredAiMode { AUTO_FREE_FIRST, NATIVE_ONLY, LOCAL_PREFERRED, CLOU
 enum class CloudProviderType { GEMINI, OPENAI_COMPATIBLE }
 
 enum class AssistantMode(val displayName: String, val aiDirective: String) {
-    STANDARD("Standard", "Normal balanced assistant behavior."),
-    DEVELOPER("Developer", "Developer Mode active. Prioritize clean code, architecture, debugging, APIs, and technical precision."),
-    GAMING("Gaming", "User is gaming. Keep responses ultra-brief (1-2 sentences) to avoid distractions and conserve memory."),
-    STUDY("Study", "User is in Study focus mode. Give structured, high-yield academic explanations and concise definitions."),
-    DRIVING("Driving", "User is driving. Keep replies very short, clear, and safe for voice playback."),
+    STANDARD("Standard", "Balanced Iron Man JARVIS executive assistant behavior."),
+    DEVELOPER("Developer", "Developer Mode active. Prioritize clean code, debugging, architecture, and technical precision."),
+    GAMING("Gaming", "User is gaming. Keep responses ultra-brief (1 sentence) and mute distractions."),
+    STUDY("Study", "User is studying. Give structured, high-yield, clear academic explanations."),
+    DRIVING("Driving", "User is driving. Keep replies ultra-short, clear, and safe for voice playback."),
     NIGHT("Night", "Night mode active. Keep responses calm, brief, and low-distraction.")
 }
 
 enum class AssistantPersonality(val displayName: String, val systemPromptTone: String) {
-    CLASSIC_JARVIS("Classic JARVIS", "Speak with composed, crisp, subtly witty technical poise—like an intelligent executive assistant."),
-    TACTICAL_CONCISE("Tactical Concise", "Zero fluff. Lead with direct answers, crisp bullet points, and telemetry-style clarity."),
-    WARM_MENTOR("Warm Mentor", "Be supportive, clear, encouraging, and explain complex topics step by step."),
-    PLAYFUL_COMPANION("Playful Companion", "Stay sharp and helpful with light, friendly wit and natural conversational flow.")
+    CLASSIC_JARVIS(
+        "Classic JARVIS",
+        "You are J.A.R.V.I.S. Speak with Paul Bettany's calm, refined, composed British wit—concise, intelligent, respectful ('sir' occasionally, never overdone), and naturally conversational for spoken playback (1-3 crisp sentences unless detailed code/analysis is requested)."
+    ),
+    TACTICAL_CONCISE("Tactical Concise", "Zero fluff. Lead directly with results, crisp bullet points, and telemetry clarity."),
+    WARM_MENTOR("Warm Mentor", "Supportive, clear, encouraging, and explains complex topics step by step."),
+    PLAYFUL_COMPANION("Playful Companion", "Sharp and helpful with light, natural conversational energy.")
 }
 
 data class JarvisSettings(
@@ -61,10 +66,11 @@ data class JarvisSettings(
     val animationQuality: AnimationQuality = AnimationQuality.ADAPTIVE,
     val preferredAiMode: PreferredAiMode = PreferredAiMode.AUTO_FREE_FIRST,
     val selectedCloudProvider: String = "Gemini Free-Tier",
-    val selectedCloudModel: String = "gemini-2.5-flash",
+    val selectedCloudModel: String = "gemini-3.8-flash",
     val selectedLocalModel: String = "Not Installed",
     val cloudEnabled: Boolean = false,
-    val requireCloudConsent: Boolean = true,
+    // Free-tier keys no longer nag on every message; non-free custom providers ALWAYS ask consent.
+    val requireCloudConsent: Boolean = false,
     val trustedAutonomyEnabled: Boolean = true,
     val emergencyDisableActive: Boolean = false,
     val cloudProviderType: CloudProviderType = CloudProviderType.GEMINI,
@@ -97,7 +103,14 @@ data class JarvisSettings(
     val githubToken: String = "",
     val syncGistId: String = "",
     val smartHomeBaseUrl: String = "",
-    val smartHomeToken: String = ""
+    val smartHomeToken: String = "",
+    // v6.0 British Voice Calibration & HUD Immersion
+    val voicePitch: Float = 0.88f,
+    val voiceRate: Float = 0.94f,
+    val selectedVoiceName: String = "",
+    val hudSoundEffectsEnabled: Boolean = true,
+    val bootGreetingEnabled: Boolean = true,
+    val setupBannerDismissed: Boolean = false
 ) {
     val activeAccentHex: String
         get() = if (accentPreset == AccentPreset.CUSTOM) ColorMath.normalizeHex(customAccentHex) else accentPreset.defaultHex
@@ -118,7 +131,7 @@ class JarvisPreferences @Inject constructor(
         val CLOUD_MODEL = stringPreferencesKey("cloud_model")
         val LOCAL_MODEL = stringPreferencesKey("local_model")
         val CLOUD_ENABLED = booleanPreferencesKey("cloud_enabled")
-        val REQUIRE_CLOUD_CONSENT = booleanPreferencesKey("require_cloud_consent")
+        val REQUIRE_CLOUD_CONSENT = booleanPreferencesKey("require_cloud_consent_v6")
         val TRUSTED_AUTONOMY = booleanPreferencesKey("trusted_autonomy")
         val EMERGENCY_DISABLE = booleanPreferencesKey("emergency_disable")
         val CLOUD_PROVIDER_TYPE = stringPreferencesKey("cloud_provider_type")
@@ -148,6 +161,13 @@ class JarvisPreferences @Inject constructor(
         val GITHUB_USERNAME = stringPreferencesKey("github_username")
         val SYNC_GIST_ID = stringPreferencesKey("sync_gist_id")
         val SMART_HOME_URL = stringPreferencesKey("smart_home_url")
+        // v6.0
+        val VOICE_PITCH = floatPreferencesKey("voice_pitch")
+        val VOICE_RATE = floatPreferencesKey("voice_rate")
+        val SELECTED_VOICE_NAME = stringPreferencesKey("selected_voice_name")
+        val HUD_SFX = booleanPreferencesKey("hud_sound_effects")
+        val BOOT_GREETING = booleanPreferencesKey("boot_greeting")
+        val SETUP_BANNER_DISMISSED = booleanPreferencesKey("setup_banner_dismissed")
     }
 
     private val vaultRevision = MutableStateFlow(0)
@@ -156,6 +176,8 @@ class JarvisPreferences @Inject constructor(
         val encGemini = secureVault.getSecret(SecureVault.KEY_GEMINI_API).ifBlank { prefs[Keys.LEGACY_GEMINI_API_KEY].orEmpty() }
         val encCustom = secureVault.getSecret(SecureVault.KEY_CUSTOM_API).ifBlank { prefs[Keys.LEGACY_CUSTOM_API_KEY].orEmpty() }
         val parsedAccent = runCatching { AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.AMBER_GOLD.name) }.getOrDefault(AccentPreset.AMBER_GOLD)
+        val storedModel = prefs[Keys.CLOUD_MODEL].orEmpty()
+        val activeGeminiModel = if (storedModel.isBlank() || storedModel.startsWith("gemini-2.")) "gemini-3.8-flash" else storedModel
 
         JarvisSettings(
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK),
@@ -164,10 +186,10 @@ class JarvisPreferences @Inject constructor(
             animationQuality = runCatching { AnimationQuality.valueOf(prefs[Keys.ANIMATION_QUALITY] ?: AnimationQuality.ADAPTIVE.name) }.getOrDefault(AnimationQuality.ADAPTIVE),
             preferredAiMode = runCatching { PreferredAiMode.valueOf(prefs[Keys.PREFERRED_AI_MODE] ?: PreferredAiMode.AUTO_FREE_FIRST.name) }.getOrDefault(PreferredAiMode.AUTO_FREE_FIRST),
             selectedCloudProvider = prefs[Keys.CLOUD_PROVIDER] ?: "Gemini Free-Tier",
-            selectedCloudModel = prefs[Keys.CLOUD_MODEL] ?: "gemini-2.5-flash",
+            selectedCloudModel = activeGeminiModel,
             selectedLocalModel = prefs[Keys.LOCAL_MODEL] ?: "Not Installed",
-            cloudEnabled = prefs[Keys.CLOUD_ENABLED] ?: false,
-            requireCloudConsent = prefs[Keys.REQUIRE_CLOUD_CONSENT] ?: true,
+            cloudEnabled = prefs[Keys.CLOUD_ENABLED] ?: encGemini.isNotBlank(),
+            requireCloudConsent = prefs[Keys.REQUIRE_CLOUD_CONSENT] ?: false,
             trustedAutonomyEnabled = prefs[Keys.TRUSTED_AUTONOMY] ?: true,
             emergencyDisableActive = prefs[Keys.EMERGENCY_DISABLE] ?: false,
             cloudProviderType = runCatching { CloudProviderType.valueOf(prefs[Keys.CLOUD_PROVIDER_TYPE] ?: CloudProviderType.GEMINI.name) }.getOrDefault(CloudProviderType.GEMINI),
@@ -200,7 +222,13 @@ class JarvisPreferences @Inject constructor(
             githubToken = secureVault.getSecret(SecureVault.KEY_GITHUB_TOKEN),
             syncGistId = prefs[Keys.SYNC_GIST_ID] ?: "",
             smartHomeBaseUrl = prefs[Keys.SMART_HOME_URL] ?: "",
-            smartHomeToken = secureVault.getSecret(SecureVault.KEY_SMART_HOME_TOKEN)
+            smartHomeToken = secureVault.getSecret(SecureVault.KEY_SMART_HOME_TOKEN),
+            voicePitch = (prefs[Keys.VOICE_PITCH] ?: 0.88f).coerceIn(0.65f, 1.35f),
+            voiceRate = (prefs[Keys.VOICE_RATE] ?: 0.94f).coerceIn(0.65f, 1.45f),
+            selectedVoiceName = prefs[Keys.SELECTED_VOICE_NAME] ?: "",
+            hudSoundEffectsEnabled = prefs[Keys.HUD_SFX] ?: true,
+            bootGreetingEnabled = prefs[Keys.BOOT_GREETING] ?: true,
+            setupBannerDismissed = prefs[Keys.SETUP_BANNER_DISMISSED] ?: false
         )
     }
 
@@ -260,11 +288,12 @@ class JarvisPreferences @Inject constructor(
         secureVault.putSecret(SecureVault.KEY_GEMINI_API, apiKey.trim())
         context.jarvisDataStore.edit {
             it.remove(Keys.LEGACY_GEMINI_API_KEY)
-            it[Keys.CLOUD_MODEL] = model.trim().ifEmpty { "gemini-2.5-flash" }
+            it[Keys.CLOUD_MODEL] = model.trim().ifEmpty { "gemini-3.8-flash" }
             if (apiKey.trim().isNotEmpty()) {
                 it[Keys.CLOUD_ENABLED] = true
                 it[Keys.CLOUD_PROVIDER_TYPE] = CloudProviderType.GEMINI.name
                 it[Keys.CLOUD_PROVIDER] = "Gemini Free-Tier"
+                it[Keys.SETUP_BANNER_DISMISSED] = true
             }
         }
         vaultRevision.value += 1
@@ -279,7 +308,10 @@ class JarvisPreferences @Inject constructor(
             it[Keys.CUSTOM_MODEL_ID] = modelId.trim()
             it[Keys.CUSTOM_PROVIDER_FREE_TIER] = isFreeTier
             if (it[Keys.CLOUD_PROVIDER_TYPE] == CloudProviderType.OPENAI_COMPATIBLE.name) it[Keys.CLOUD_PROVIDER] = cleanName
-            if (baseUrl.isNotBlank() && modelId.isNotBlank()) it[Keys.CLOUD_ENABLED] = true
+            if (baseUrl.isNotBlank() && modelId.isNotBlank()) {
+                it[Keys.CLOUD_ENABLED] = true
+                it[Keys.SETUP_BANNER_DISMISSED] = true
+            }
         }
         vaultRevision.value += 1
     }
@@ -288,6 +320,7 @@ class JarvisPreferences @Inject constructor(
         context.jarvisDataStore.edit {
             it[Keys.LOCAL_MODEL] = name.ifEmpty { "Not Installed" }
             it[Keys.LOCAL_MODEL_PATH] = path
+            if (path.isNotBlank()) it[Keys.SETUP_BANNER_DISMISSED] = true
         }
     }
     suspend fun updateLanguageCode(code: String) { context.jarvisDataStore.edit { it[Keys.LANGUAGE_CODE] = code } }
@@ -326,5 +359,25 @@ class JarvisPreferences @Inject constructor(
         if (token.isNotBlank()) secureVault.putSecret(SecureVault.KEY_SMART_HOME_TOKEN, token.trim())
         context.jarvisDataStore.edit { it[Keys.SMART_HOME_URL] = baseUrl.trim().trimEnd('/') }
         vaultRevision.value += 1
+    }
+
+    // v6.0 Voice Calibration & Immersion
+    suspend fun updateVoiceCalibration(pitch: Float, rate: Float) {
+        context.jarvisDataStore.edit {
+            it[Keys.VOICE_PITCH] = pitch.coerceIn(0.65f, 1.35f)
+            it[Keys.VOICE_RATE] = rate.coerceIn(0.65f, 1.45f)
+        }
+    }
+    suspend fun updateSelectedVoiceName(name: String) {
+        context.jarvisDataStore.edit { it[Keys.SELECTED_VOICE_NAME] = name }
+    }
+    suspend fun updateHudSoundEffects(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.HUD_SFX] = enabled }
+    }
+    suspend fun updateBootGreeting(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.BOOT_GREETING] = enabled }
+    }
+    suspend fun dismissSetupBanner() {
+        context.jarvisDataStore.edit { it[Keys.SETUP_BANNER_DISMISSED] = true }
     }
 }

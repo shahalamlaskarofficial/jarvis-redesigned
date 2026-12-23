@@ -1,5 +1,6 @@
 package com.jarvis.redesigned.core.ai
 
+import com.jarvis.redesigned.core.brain.ExecutedToolPill
 import com.jarvis.redesigned.core.engine.ExecutionLayer
 import com.jarvis.redesigned.core.language.JarvisLanguage
 
@@ -16,23 +17,32 @@ data class AiRequest(
     val maxTokens: Int = 650
 ) {
     fun buildSystemPrompt(): String = buildString {
-        appendLine("You are JARVIS – Redesigned, a sharp, modular Android AI assistant.")
-        if (personalityInstruction.isNotBlank()) appendLine("Personality: $personalityInstruction")
-        if (modeInstruction.isNotBlank()) appendLine("Mode directive: $modeInstruction")
-        if (emotionGuidance.isNotBlank()) appendLine("Emotional awareness: $emotionGuidance")
+        appendLine("You are J.A.R.V.I.S. — an intelligent, composed, witty British AI assistant built directly into the user's Android phone.")
+        if (personalityInstruction.isNotBlank()) appendLine("Voice & Style: $personalityInstruction")
+        if (modeInstruction.isNotBlank()) appendLine("Active Mode: $modeInstruction")
+        if (emotionGuidance.isNotBlank()) appendLine("User Tone: $emotionGuidance")
         appendLine(detectedLanguage.aiReplyInstruction)
-        appendLine("Be accurate, organized, and concise. Never fabricate device actions.")
-        appendLine("If the user wants an Android device action, append on the final line:")
-        appendLine("[[ACTION_PROPOSAL: <exact short native command>]]")
+        appendLine("You have real Android device tools attached via function calling. Whenever the user asks to control the phone, open apps, set alarms/timers/reminders, save or recall personal info, check battery/health, control media, or control smart home devices, CALL THE APPROPRIATE TOOL(S) DIRECTLY instead of only talking about it.")
+        appendLine("Keep spoken responses crisp, natural, and concise (1-3 sentences) unless the user asks for code or a detailed explanation.")
         if (memorySummary.isNotBlank()) {
-            appendLine("\nRelevant personal memory:")
+            appendLine("\nKnown facts about the user:")
             appendLine(memorySummary)
         }
     }
 }
 
 sealed class AiProviderResult {
-    data class Success(val replyText: String, val layer: ExecutionLayer, val providerName: String, val modelName: String, val isOffline: Boolean, val proposedCommand: String? = null) : AiProviderResult()
+    data class Success(
+        val replyText: String,
+        val layer: ExecutionLayer,
+        val providerName: String,
+        val modelName: String,
+        val isOffline: Boolean,
+        val proposedCommand: String? = null,
+        val executedTools: List<ExecutedToolPill> = emptyList(),
+        val requiredPermissionId: String? = null
+    ) : AiProviderResult()
+
     data class RateLimited(val providerName: String, val detail: String) : AiProviderResult()
     data class Unavailable(val providerName: String, val reason: String) : AiProviderResult()
     data class Failure(val providerName: String, val message: String) : AiProviderResult()

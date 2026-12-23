@@ -47,24 +47,24 @@ fun VoiceWaveform(
         label = "wave_phase"
     )
 
-    Canvas(modifier = modifier.fillMaxWidth().height(34.dp)) {
-        val barCount = 24
+    Canvas(modifier = modifier.fillMaxWidth().height(26.dp)) {
+        val barCount = 28
         val spacing = size.width / barCount
-        val barWidth = (spacing * 0.45f).coerceAtLeast(3f)
+        val barWidth = (spacing * 0.42f).coerceAtLeast(2.5f)
         val centerY = size.height / 2f
         val energy = when {
-            isListening -> amplitude.coerceIn(0.18f, 1.0f)
-            isSpeaking -> 0.58f
+            isListening -> amplitude.coerceIn(0.20f, 1.0f)
+            isSpeaking -> 0.56f
             else -> 0.08f
         }
         for (i in 0 until barCount) {
             val normPos = (i.toFloat() / (barCount - 1)) * 2f - 1f
-            val envelope = (1f - abs(normPos) * 0.65f).coerceAtLeast(0.2f)
-            val wave = if (active) abs(sin(phase + i * 0.55f)).toFloat() * 0.72f + 0.28f else 0.22f
-            val barHeight = (size.height * energy * envelope * wave).coerceIn(4f, size.height)
+            val envelope = (1f - abs(normPos) * 0.70f).coerceAtLeast(0.18f)
+            val wave = if (active) abs(sin(phase + i * 0.55f)).toFloat() * 0.72f + 0.28f else 0.20f
+            val barHeight = (size.height * energy * envelope * wave).coerceIn(3f, size.height)
             val x = i * spacing + (spacing - barWidth) / 2f
             drawRoundRect(
-                color = barColor.copy(alpha = if (active) 0.88f else 0.25f),
+                color = barColor.copy(alpha = if (active) 0.90f else 0.22f),
                 topLeft = Offset(x, centerY - barHeight / 2f),
                 size = Size(barWidth, barHeight),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)

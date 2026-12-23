@@ -21,8 +21,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -48,8 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.jarvis.redesigned.core.brain.ExecutedToolPill
 import com.jarvis.redesigned.core.theme.ColorMath
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
+import java.util.Locale
 
 @Composable
 fun JarvisBackground(
@@ -60,41 +66,25 @@ fun JarvisBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(colors.bgTop, colors.bgBottom)
-                )
-            )
+            .background(Brush.verticalGradient(colors = listOf(colors.bgTop, colors.bgBottom)))
     ) {
-        // Ultra-subtle ambient accent glow anchored near top center
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        colors.accent.copy(alpha = if (colors.isLight) 0.07f else 0.08f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.14f),
+                    colors = listOf(colors.accent.copy(alpha = if (colors.isLight) 0.07f else 0.08f), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.17f),
                     radius = size.width * 0.85f
                 ),
                 radius = size.width * 0.85f,
-                center = Offset(size.width * 0.5f, size.height * 0.14f)
+                center = Offset(size.width * 0.5f, size.height * 0.17f)
             )
         }
         content()
     }
 }
 
-/**
- * Enhanced dynamic JARVIS Brand Emblem matching the adaptive launcher icon.
- * Automatically adopts the user's chosen or custom accent color.
- */
 @Composable
-fun JarvisLogoMark(
-    modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
-    tint: Color? = null
-) {
+fun JarvisLogoMark(modifier: Modifier = Modifier, size: Dp = 32.dp, tint: Color? = null) {
     val colors = LocalJarvisColors.current
     val primary = tint ?: colors.accent
     val secondary = colors.accentSecondary
@@ -107,56 +97,116 @@ fun JarvisLogoMark(
         val r = minOf(w, h) * 0.44f
         val cut = r * 0.42f
 
-        // Outer architectural octagon
         val oct = Path().apply {
-            moveTo(cx - cut, cy - r)
-            lineTo(cx + cut, cy - r)
-            lineTo(cx + r, cy - cut)
-            lineTo(cx + r, cy + cut)
-            lineTo(cx + cut, cy + r)
-            lineTo(cx - cut, cy + r)
-            lineTo(cx - r, cy + cut)
-            lineTo(cx - r, cy - cut)
-            close()
+            moveTo(cx - cut, cy - r); lineTo(cx + cut, cy - r); lineTo(cx + r, cy - cut); lineTo(cx + r, cy + cut)
+            lineTo(cx + cut, cy + r); lineTo(cx - cut, cy + r); lineTo(cx - r, cy + cut); lineTo(cx - r, cy - cut); close()
         }
-        drawPath(
-            path = oct,
-            color = primary.copy(alpha = 0.88f),
-            style = Stroke(width = (w * 0.065f).coerceAtLeast(1.4f), join = StrokeJoin.Round)
-        )
+        drawPath(oct, color = primary.copy(alpha = 0.88f), style = Stroke(width = (w * 0.065f).coerceAtLeast(1.4f), join = StrokeJoin.Round))
+        drawCircle(color = secondary.copy(alpha = 0.45f), radius = r * 0.62f, center = Offset(cx, cy), style = Stroke(width = (w * 0.04f).coerceAtLeast(1f)))
 
-        // Inner circular halo
-        drawCircle(
-            color = secondary.copy(alpha = 0.45f),
-            radius = r * 0.62f,
-            center = Offset(cx, cy),
-            style = Stroke(width = (w * 0.04f).coerceAtLeast(1f))
-        )
-
-        // Central faceted diamond core
         val d = r * 0.44f
         val diamond = Path().apply {
-            moveTo(cx, cy - d)
-            lineTo(cx + d * 0.82f, cy)
-            lineTo(cx, cy + d)
-            lineTo(cx - d * 0.82f, cy)
-            close()
+            moveTo(cx, cy - d); lineTo(cx + d * 0.82f, cy); lineTo(cx, cy + d); lineTo(cx - d * 0.82f, cy); close()
         }
-        drawPath(path = diamond, color = primary)
-
-        val upperFacet = Path().apply {
-            moveTo(cx, cy - d)
-            lineTo(cx + d * 0.82f, cy)
-            lineTo(cx, cy)
-            close()
-        }
-        drawPath(path = upperFacet, color = Color.White.copy(alpha = 0.42f))
+        drawPath(diamond, color = primary)
+        val upperFacet = Path().apply { moveTo(cx, cy - d); lineTo(cx + d * 0.82f, cy); lineTo(cx, cy); close() }
+        drawPath(upperFacet, color = Color.White.copy(alpha = 0.42f))
     }
 }
 
 /**
- * Architectural Frosted Glass Panel with crisp top-edge specular border.
+ * Stark HUD Power Level Telemetry Bar (Inspired by 00:18 of video_1.mp4).
  */
+@Composable
+fun PowerLevelHudBar(
+    batteryPercent: Int,
+    tempC: Float,
+    brainLabel: String,
+    isOnline: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalJarvisColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.glassSurfaceStrong)
+            .border(1.dp, colors.glassBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "POWER LEVEL $batteryPercent% · ${String.format(Locale.ROOT, "%.0f", tempC)}°C",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.accent,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "$brainLabel · ${if (isOnline) "ONLINE" else "OFFLINE"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isOnline) colors.success else colors.warning
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { (batteryPercent / 100f).coerceIn(0.02f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = colors.accent,
+            trackColor = colors.glassSurface
+        )
+    }
+}
+
+/**
+ * Compact inline Execution Pills rendered directly inside JARVIS chat bubbles
+ * showing every real Android device action executed in that turn.
+ */
+@Composable
+fun ExecutedToolPillRow(
+    pills: List<ExecutedToolPill>,
+    modifier: Modifier = Modifier
+) {
+    if (pills.isEmpty()) return
+    val colors = LocalJarvisColors.current
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        items(pills) { pill ->
+            val tint = if (pill.success) colors.success else colors.warning
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(tint.copy(alpha = 0.14f))
+                    .border(1.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (pill.success) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = pill.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -169,10 +219,7 @@ fun GlassCard(
     val colors = LocalJarvisColors.current
     val shape = RoundedCornerShape(cornerRadius)
     val cardBrush = Brush.verticalGradient(
-        colors = listOf(
-            colors.glassSurfaceStrong,
-            colors.surfaceElevated.copy(alpha = if (colors.isLight) 0.94f else 0.78f)
-        )
+        colors = listOf(colors.glassSurfaceStrong, colors.surfaceElevated.copy(alpha = if (colors.isLight) 0.94f else 0.78f))
     )
     val borderBrush = if (borderColor != null) {
         Brush.verticalGradient(listOf(borderColor, borderColor.copy(alpha = 0.45f)))
@@ -180,19 +227,17 @@ fun GlassCard(
         Brush.verticalGradient(listOf(colors.glassHighlight, colors.glassBorder))
     }
 
-    val baseModifier = modifier
-        .clip(shape)
-        .background(cardBrush)
-        .border(1.dp, borderBrush, shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(padding)
-
-    Column(modifier = baseModifier, content = content)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(cardBrush)
+            .border(1.dp, borderBrush, shape)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(padding),
+        content = content
+    )
 }
 
-/**
- * Organized Segmented Category Bar for cleanly allocating screen sections.
- */
 @Composable
 fun JarvisSegmentedBar(
     tabs: List<String>,
@@ -237,9 +282,6 @@ fun JarvisSegmentedBar(
     }
 }
 
-/**
- * Uniform Tactile Bento Tile for organized grid layouts.
- */
 @Composable
 fun BentoTile(
     title: String,
@@ -251,14 +293,11 @@ fun BentoTile(
 ) {
     val colors = LocalJarvisColors.current
     val shape = RoundedCornerShape(18.dp)
-    val bg = if (highlight) colors.accent.copy(alpha = 0.14f) else colors.glassSurfaceStrong
-    val border = if (highlight) colors.accent.copy(alpha = 0.55f) else colors.glassBorder
-
     Column(
         modifier = modifier
             .clip(shape)
-            .background(bg)
-            .border(1.dp, border, shape)
+            .background(if (highlight) colors.accent.copy(alpha = 0.14f) else colors.glassSurfaceStrong)
+            .border(1.dp, if (highlight) colors.accent.copy(alpha = 0.55f) else colors.glassBorder, shape)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -270,70 +309,12 @@ fun BentoTile(
                 .background(if (highlight) colors.accent.copy(alpha = 0.22f) else colors.glassSurface),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = if (highlight) colors.accent else colors.textPrimary,
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(icon, contentDescription = title, tint = if (highlight) colors.accent else colors.textPrimary, modifier = Modifier.size(18.dp))
         }
         Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-/**
- * Compact Square Hardware Control Tile for 4-column quick actions.
- */
-@Composable
-fun CompactTile(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    highlight: Boolean = false
-) {
-    val colors = LocalJarvisColors.current
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(if (highlight) colors.accent.copy(alpha = 0.16f) else colors.glassSurfaceStrong)
-            .border(1.dp, if (highlight) colors.accent.copy(alpha = 0.55f) else colors.glassBorder, shape)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (highlight) colors.accent else colors.textPrimary,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (highlight) colors.accent else colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -347,42 +328,24 @@ fun GlassActionPill(
 ) {
     val colors = LocalJarvisColors.current
     val shape = RoundedCornerShape(14.dp)
-    val borderCol = if (highlight) colors.accent.copy(alpha = 0.65f) else colors.glassBorder
-    val bg = if (highlight) colors.accent.copy(alpha = 0.16f) else colors.glassSurfaceStrong
-
     Row(
         modifier = modifier
             .clip(shape)
-            .background(bg)
-            .border(1.dp, borderCol, shape)
+            .background(if (highlight) colors.accent.copy(alpha = 0.16f) else colors.glassSurfaceStrong)
+            .border(1.dp, if (highlight) colors.accent.copy(alpha = 0.65f) else colors.glassBorder, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (highlight) colors.accent else colors.textSecondary,
-            modifier = Modifier.size(16.dp)
-        )
+        Icon(icon, contentDescription = label, tint = if (highlight) colors.accent else colors.textSecondary, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 @Composable
-fun StatusPill(
-    text: String,
-    dotColor: Color,
-    modifier: Modifier = Modifier
-) {
+fun StatusPill(text: String, dotColor: Color, modifier: Modifier = Modifier) {
     val colors = LocalJarvisColors.current
     val shape = RoundedCornerShape(50)
     Row(
@@ -393,55 +356,26 @@ fun StatusPill(
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
+        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(dotColor))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.textPrimary,
-            maxLines = 1
-        )
+        Text(text, style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, maxLines = 1)
     }
 }
 
 @Composable
-fun SectionHeader(
-    title: String,
-    subtitle: String? = null,
-    modifier: Modifier = Modifier
-) {
+fun SectionHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     val colors = LocalJarvisColors.current
     Column(modifier = modifier) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.accent,
-            fontWeight = FontWeight.Bold
-        )
+        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = colors.accent, fontWeight = FontWeight.Bold)
         if (subtitle != null) {
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary
-            )
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
         }
     }
 }
 
-/**
- * Interactive Custom Color Studio (Hue + Saturation + Lightness + Hex Input + Swatches).
- */
 @Composable
-fun CustomColorStudio(
-    currentHex: String,
-    onApplyHex: (String) -> Unit
-) {
+fun CustomColorStudio(currentHex: String, onApplyHex: (String) -> Unit) {
     val colors = LocalJarvisColors.current
     val initialArgb = remember(currentHex) { ColorMath.parseHexToArgb(currentHex) }
     val initialHsl = remember(currentHex) { ColorMath.argbToHsl(initialArgb) }
@@ -455,19 +389,9 @@ fun CustomColorStudio(
     val previewColor = Color(previewArgb.toInt())
     val previewHex = ColorMath.argbToHex(previewArgb)
 
-    val quickSwatches = listOf(
-        "#E5A93B", // Stark Amber
-        "#E06C75", // Crimson Ember
-        "#E08E55", // Terracotta Copper
-        "#3CC18A", // Emerald Jade
-        "#84CC6C", // Olive Mint
-        "#B686F0", // Royal Orchid
-        "#E281B6", // Rose Quartz
-        "#D4D4D8"  // Titanium Silver
-    )
+    val quickSwatches = listOf("#E5A93B", "#E06C75", "#3CC18A", "#2EA89C", "#E08E55", "#B686F0", "#E281B6", "#D4D4D8")
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Live Preview Banner
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -479,28 +403,16 @@ fun CustomColorStudio(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(previewColor)
-                        .border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                )
+                Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(previewColor).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape))
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    Text("Custom Accent Preview", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("Custom Accent", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                     Text(previewHex, style = MaterialTheme.typography.labelMedium, color = previewColor)
                 }
             }
-            Button(
-                onClick = { onApplyHex(previewHex) },
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Apply")
-            }
+            Button(onClick = { onApplyHex(previewHex) }, shape = RoundedCornerShape(10.dp)) { Text("Apply") }
         }
 
-        // Quick Non-Blue Luxury Swatches
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(quickSwatches) { swHex ->
                 val swArgb = ColorMath.parseHexToArgb(swHex)
@@ -511,103 +423,53 @@ fun CustomColorStudio(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(swColor)
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) colors.textPrimary else colors.glassBorder,
-                            shape = CircleShape
-                        )
+                        .border(if (selected) 2.5.dp else 1.dp, if (selected) colors.textPrimary else colors.glassBorder, CircleShape)
                         .clickable {
                             val h = ColorMath.argbToHsl(swArgb)
-                            hue = h.hue
-                            sat = h.saturation
-                            light = h.lightness
-                            hexInput = swHex
+                            hue = h.hue; sat = h.saturation; light = h.lightness; hexInput = swHex
                             onApplyHex(swHex)
                         }
                 )
             }
         }
 
-        // Rainbow Hue Spectrum Track + Slider
         Column {
             Text("Hue (${hue.toInt()}°)", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             Spacer(modifier = Modifier.height(4.dp))
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xFFE05252),
-                                Color(0xFFE5A93B),
-                                Color(0xFF52C46A),
-                                Color(0xFF45B5AA),
-                                Color(0xFF9B7CF0),
-                                Color(0xFFE066A6),
-                                Color(0xFFE05252)
-                            )
-                        )
-                    )
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(
+                    Brush.horizontalGradient(listOf(Color(0xFFE05252), Color(0xFFE5A93B), Color(0xFF52C46A), Color(0xFF2EA89C), Color(0xFF9B7CF0), Color(0xFFE066A6), Color(0xFFE05252)))
+                )
             )
             Slider(
                 value = hue,
-                onValueChange = {
-                    hue = it
-                    hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light))
-                },
+                onValueChange = { hue = it; hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light)) },
                 valueRange = 0f..360f,
-                colors = SliderDefaults.colors(
-                    thumbColor = previewColor,
-                    activeTrackColor = previewColor,
-                    inactiveTrackColor = colors.glassSurface
-                )
+                colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor, inactiveTrackColor = colors.glassSurface)
             )
         }
 
-        // Saturation Slider
         Column {
             Text("Richness (${(sat * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             Slider(
                 value = sat,
-                onValueChange = {
-                    sat = it
-                    hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light))
-                },
+                onValueChange = { sat = it; hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light)) },
                 valueRange = 0.05f..0.95f,
-                colors = SliderDefaults.colors(
-                    thumbColor = previewColor,
-                    activeTrackColor = previewColor,
-                    inactiveTrackColor = colors.glassSurface
-                )
+                colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor, inactiveTrackColor = colors.glassSurface)
             )
         }
 
-        // Brightness / Eye-Comfort Slider
         Column {
             Text("Eye-Comfort Brightness (${(light * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             Slider(
                 value = light,
-                onValueChange = {
-                    light = it
-                    hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light))
-                },
+                onValueChange = { light = it; hexInput = ColorMath.argbToHex(ColorMath.hslToArgb(hue, sat, light)) },
                 valueRange = 0.30f..0.80f,
-                colors = SliderDefaults.colors(
-                    thumbColor = previewColor,
-                    activeTrackColor = previewColor,
-                    inactiveTrackColor = colors.glassSurface
-                )
+                colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor, inactiveTrackColor = colors.glassSurface)
             )
         }
 
-        // Direct Hex Entry
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = hexInput,
                 onValueChange = { input ->
@@ -615,21 +477,14 @@ fun CustomColorStudio(
                     val norm = ColorMath.normalizeHex(hexInput, "")
                     if (norm.length == 7) {
                         val h = ColorMath.argbToHsl(ColorMath.parseHexToArgb(norm))
-                        hue = h.hue
-                        sat = h.saturation
-                        light = h.lightness
+                        hue = h.hue; sat = h.saturation; light = h.lightness
                     }
                 },
                 label = { Text("Hex Code (#RRGGBB)") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
-            Button(
-                onClick = { onApplyHex(ColorMath.normalizeHex(hexInput, previewHex)) },
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("Use Hex")
-            }
+            Button(onClick = { onApplyHex(ColorMath.normalizeHex(hexInput, previewHex)) }, shape = RoundedCornerShape(10.dp)) { Text("Use Hex") }
         }
     }
 }

@@ -2,6 +2,10 @@ package com.jarvis.redesigned.core.ai
 
 import android.content.Context
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.jarvis.redesigned.core.brain.ExecutedToolPill
+import com.jarvis.redesigned.core.brain.JarvisToolRegistry
+import com.jarvis.redesigned.core.brain.JarvisToolSchemas
+import com.jarvis.redesigned.core.brain.OfflineNeuralBrain
 import com.jarvis.redesigned.core.engine.ExecutionLayer
 import com.jarvis.redesigned.core.telemetry.DeviceTelemetryProvider
 import com.jarvis.redesigned.data.preferences.JarvisPreferences
@@ -15,11 +19,16 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * On-Device Offline LLM Engine (.task / .bin) with Native Tool Execution.
+ * Runs 100% offline on Android and executes local device actions when the model emits a JSON tool call.
+ */
 @Singleton
 class LocalLlmProvider @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: JarvisPreferences,
-    private val telemetryProvider: DeviceTelemetryProvider
+    private val telemetryProvider: DeviceTelemetryProvider,
+    private val toolRegistry: JarvisToolRegistry
 ) : AiProvider {
 
     override val providerId: String = "local_litert_llm"
@@ -48,10 +57,7 @@ class LocalLlmProvider @Inject constructor(
         val modelName = settings.selectedLocalModel.ifBlank { "Local LiteRT Model" }
 
         if (modelPath.isEmpty() || !File(modelPath).exists()) {
-            return@withContext AiProviderResult.Unavailable(
-                providerName = "Local LiteRT AI",
-                reason = "No compatible on-device .task/.bin model installed."
-            )
+            return@withContext AiProviderResult.Unavailable("Local On-Device AI", "No compatible on-device .task/.bin model installed.")
         }
 
         val tier = telemetryProvider.snapshot().performanceTier
@@ -70,6 +76,7 @@ class LocalLlmProvider @Inject constructor(
 
                 val compactPrompt = buildString {
                     appendLine(request.buildSystemPrompt())
+                    appendLine(JarvisToolSchemas.compactLocalToolInstruction())
                     request.history.takeLast(tier.historyWindow.coerceAtMost(4)).forEach { turn ->
                         appendLine(if (turn.isUser) "User: ${turn.text}" else "JARVIS: ${turn.text}")
                     }
@@ -79,9 +86,22 @@ class LocalLlmProvider @Inject constructor(
 
                 val rawOutput = engine?.generateResponse(compactPrompt)?.trim().orEmpty()
                 if (rawOutput.isEmpty()) {
-                    return@withContext AiProviderResult.Failure(
-                        providerName = "Local LiteRT ($modelName)",
-                        message = "Local model returned an empty reply."
+                    return@withContext AiProviderResult.Failure("Local LLM ($modelName)", "Local model returned an empty reply.")
+                }
+
+                // If the on-device LLM emitted a structured tool call, execute it directly offline!
+                val localCall = JarvisToolSchemas.extractLocalToolCall(rawOutput)
+                if (localCall != null) {
+                    val exec = toolRegistry.execute(localCall.name, localCall.args)
+                    val spoken = OfflineNeuralBrain.formatJarvisButlerReply(listOf(exec))
+                    return@withContext AiProviderResult.Success(
+                        replyText = spoken,
+                        layer = ExecutionLayer.LOCAL_AI,
+                        providerName = "Local Brain",
+                        modelName = modelName,
+                        isOffline = true,
+                        executedTools = listOf(ExecutedToolPill(exec.toolName, exec.pillLabel, exec.success)),
+                        requiredPermissionId = exec.permissionId
                     )
                 }
 
@@ -89,7 +109,7 @@ class LocalLlmProvider @Inject constructor(
                 AiProviderResult.Success(
                     replyText = parsed.cleanText,
                     layer = ExecutionLayer.LOCAL_AI,
-                    providerName = "Local LiteRT",
+                    providerName = "Local Brain",
                     modelName = "$modelName (${tier.displayName})",
                     isOffline = true,
                     proposedCommand = parsed.proposedCommand
@@ -99,8 +119,8 @@ class LocalLlmProvider @Inject constructor(
                 engine = null
                 loadedModelPath = null
                 AiProviderResult.Unavailable(
-                    providerName = "Local LiteRT ($modelName)",
-                    reason = "On-device inference unavailable on this hardware/model (${t.javaClass.simpleName}: ${t.localizedMessage ?: "failed"})."
+                    providerName = "Local Brain ($modelName)",
+                    reason = "On-device inference unavailable (${t.javaClass.simpleName}: ${t.localizedMessage ?: "failed"})."
                 )
             }
         }

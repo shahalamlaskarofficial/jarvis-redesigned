@@ -14,8 +14,8 @@ android {
         applicationId = "com.jarvis.redesigned"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "5.0.0"
+        versionCode = 7
+        versionName = "6.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -123,7 +123,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // On-Device Vision Intelligence (ML Kit — Free & Offline)
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:face-detection:16.1.7")
