@@ -46,16 +46,17 @@ fun JarvisBackground(
                 )
             )
     ) {
+        // Gentle, eye-safe radial ambiance (very low saturation wash)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            colors.accent.copy(alpha = if (colors.isLight) 0.08f else 0.11f),
+                            colors.accent.copy(alpha = if (colors.isLight) 0.05f else 0.06f),
                             Color.Transparent
                         ),
-                        radius = 750f
+                        radius = 820f
                     )
                 )
         )
@@ -100,8 +101,8 @@ fun GlassActionPill(
 ) {
     val colors = LocalJarvisColors.current
     val shape = RoundedCornerShape(14.dp)
-    val borderCol = if (highlight) colors.accent else colors.glassBorder
-    val bg = if (highlight) colors.accent.copy(alpha = 0.18f) else colors.glassSurfaceStrong
+    val borderCol = if (highlight) colors.accent.copy(alpha = 0.65f) else colors.glassBorder
+    val bg = if (highlight) colors.accent.copy(alpha = 0.14f) else colors.glassSurfaceStrong
 
     Row(
         modifier = modifier
@@ -116,7 +117,7 @@ fun GlassActionPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = colors.accent,
+            tint = if (highlight) colors.accent else colors.textSecondary,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -141,7 +142,7 @@ fun StatusPill(
         modifier = modifier
             .clip(shape)
             .background(colors.glassSurfaceStrong)
-            .border(1.dp, dotColor.copy(alpha = 0.45f), shape)
+            .border(1.dp, colors.glassBorder, shape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

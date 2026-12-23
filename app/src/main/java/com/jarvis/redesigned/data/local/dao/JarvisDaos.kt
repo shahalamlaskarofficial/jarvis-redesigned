@@ -40,11 +40,14 @@ interface MemoryDao {
 
     @Delete
     suspend fun delete(memory: MemoryEntity)
+
+    @Query("DELETE FROM memories")
+    suspend fun clearAll()
 }
 
 @Dao
 interface ActionLogDao {
-    @Query("SELECT * FROM action_logs ORDER BY timestamp DESC LIMIT 100")
+    @Query("SELECT * FROM action_logs ORDER BY timestamp DESC LIMIT 120")
     fun observeRecent(): Flow<List<ActionLogEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

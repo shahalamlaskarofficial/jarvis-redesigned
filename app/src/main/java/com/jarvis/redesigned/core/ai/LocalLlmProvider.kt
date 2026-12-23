@@ -3,6 +3,7 @@ package com.jarvis.redesigned.core.ai
 import android.content.Context
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.jarvis.redesigned.core.engine.ExecutionLayer
+import com.jarvis.redesigned.core.telemetry.DeviceTelemetryProvider
 import com.jarvis.redesigned.data.preferences.JarvisPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class LocalLlmProvider @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val preferences: JarvisPreferences
+    private val preferences: JarvisPreferences,
+    private val telemetryProvider: DeviceTelemetryProvider
 ) : AiProvider {
 
     override val providerId: String = "local_litert_llm"
@@ -52,13 +54,15 @@ class LocalLlmProvider @Inject constructor(
             )
         }
 
+        val tier = telemetryProvider.snapshot().performanceTier
+
         mutex.withLock {
             try {
                 if (engine == null || loadedModelPath != modelPath) {
                     runCatching { engine?.close() }
                     val options = LlmInference.LlmInferenceOptions.builder()
                         .setModelPath(modelPath)
-                        .setMaxTokens(512)
+                        .setMaxTokens(tier.localMaxTokens)
                         .build()
                     engine = LlmInference.createFromOptions(context, options)
                     loadedModelPath = modelPath
@@ -66,7 +70,7 @@ class LocalLlmProvider @Inject constructor(
 
                 val compactPrompt = buildString {
                     appendLine(request.buildSystemPrompt())
-                    request.history.takeLast(4).forEach { turn ->
+                    request.history.takeLast(tier.historyWindow.coerceAtMost(4)).forEach { turn ->
                         appendLine(if (turn.isUser) "User: ${turn.text}" else "JARVIS: ${turn.text}")
                     }
                     appendLine("User: ${request.userMessage}")
@@ -86,7 +90,7 @@ class LocalLlmProvider @Inject constructor(
                     replyText = parsed.cleanText,
                     layer = ExecutionLayer.LOCAL_AI,
                     providerName = "Local LiteRT",
-                    modelName = modelName,
+                    modelName = "$modelName (${tier.displayName})",
                     isOffline = true,
                     proposedCommand = parsed.proposedCommand
                 )

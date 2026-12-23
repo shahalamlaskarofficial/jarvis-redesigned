@@ -2,14 +2,17 @@ package com.jarvis.redesigned.ui.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jarvis.redesigned.core.ai.AiRouter
+import com.jarvis.redesigned.core.ai.GeminiCloudProvider
 import com.jarvis.redesigned.core.ai.InstalledLocalModel
 import com.jarvis.redesigned.core.ai.LocalLlmProvider
 import com.jarvis.redesigned.core.ai.LocalModelManager
 import com.jarvis.redesigned.core.ai.ModelCatalogEntry
 import com.jarvis.redesigned.core.ai.ModelTransferState
+import com.jarvis.redesigned.core.ai.OpenAiCompatibleProvider
 import com.jarvis.redesigned.core.ai.RouterOutcome
 import com.jarvis.redesigned.core.automation.PendingWorkflowContinuation
 import com.jarvis.redesigned.core.automation.WorkflowCodec
@@ -32,6 +35,8 @@ import com.jarvis.redesigned.core.permissions.PermissionManager
 import com.jarvis.redesigned.core.permissions.PermissionStatusItem
 import com.jarvis.redesigned.core.screen.ScreenContextSnapshot
 import com.jarvis.redesigned.core.screen.ScreenContextStore
+import com.jarvis.redesigned.core.security.BiometricCapability
+import com.jarvis.redesigned.core.security.BiometricGuard
 import com.jarvis.redesigned.core.skills.SkillRegistry
 import com.jarvis.redesigned.core.skills.SkillSandboxValidator
 import com.jarvis.redesigned.core.telemetry.DeviceTelemetry
@@ -81,7 +86,7 @@ data class JarvisUiState(
     val actionLogs: List<ActionLogEntity> = emptyList(),
     val memorySearchQuery: String = "",
     val isProcessing: Boolean = false,
-    val latestReply: String = "JARVIS Core online. Speak, run a workflow, or tap Daily Briefing.",
+    val latestReply: String = "JARVIS v4.0 ready. Try math (18% of 2450), unit conversion (5 km to miles), device commands, or connect a free Gemini key in Settings.",
     val pendingPermissionId: String? = null,
     // Phase 2
     val voiceState: VoiceUiState = VoiceUiState(),
@@ -90,7 +95,7 @@ data class JarvisUiState(
     val modelTransferState: ModelTransferState = ModelTransferState.Idle,
     val pendingCloudConsent: RouterOutcome.NeedsCloudConsent? = null,
     val pendingActionProposal: String? = null,
-    val activeProviderBadge: String = "LAYER A · NATIVE ENGINE",
+    val activeProviderBadge: String = "SMART OFFLINE ENGINE",
     val lastDetectedLanguage: JarvisLanguage = JarvisLanguage.ENGLISH,
     // Phase 3
     val workflows: List<WorkflowEntity> = emptyList(),
@@ -101,7 +106,12 @@ data class JarvisUiState(
     val overlayRunning: Boolean = false,
     val analyzedDocument: AnalyzedDocument? = null,
     val pendingWorkflowConfirmation: PendingWorkflowContinuation? = null,
-    val studioStatusBanner: String? = null
+    val studioStatusBanner: String? = null,
+    // Phase 4 Security, Smart Fallback & Diagnostics
+    val biometricCapability: BiometricCapability = BiometricCapability.UNAVAILABLE,
+    val cloudTestStatus: String? = null,
+    val quickWebSearchQuery: String? = null,
+    val pendingSensitiveAction: String? = null
 ) {
     val coreVisualState: CoreVisualState
         get() = when {
@@ -137,6 +147,8 @@ class JarvisViewModel @Inject constructor(
     private val preferences: JarvisPreferences,
     private val aiRouter: AiRouter,
     private val nativeCommandEngine: NativeCommandEngine,
+    private val geminiCloudProvider: GeminiCloudProvider,
+    private val openAiCompatibleProvider: OpenAiCompatibleProvider,
     private val localModelManager: LocalModelManager,
     private val localLlmProvider: LocalLlmProvider,
     private val voiceManager: VoiceManager,
@@ -146,6 +158,7 @@ class JarvisViewModel @Inject constructor(
     private val dailyBriefingEngine: DailyBriefingEngine,
     private val contextModeManager: ContextModeManager,
     private val documentAnalyzer: DocumentAnalyzer,
+    private val biometricGuard: BiometricGuard,
     private val permissionManager: PermissionManager,
     private val telemetryProvider: DeviceTelemetryProvider,
     private val messageDao: MessageDao,
@@ -160,18 +173,23 @@ class JarvisViewModel @Inject constructor(
     private val permissionsFlow = MutableStateFlow(permissionManager.getAllStatuses())
     private val isProcessingFlow = MutableStateFlow(false)
     private val latestReplyFlow = MutableStateFlow(
-        "JARVIS Core online. Speak, run a workflow, or tap Daily Briefing."
+        "JARVIS v4.0 ready. Try math (18% of 2450), unit conversion (5 km to miles), device commands, or connect a free Gemini key in Settings."
     )
     private val pendingPermissionFlow = MutableStateFlow<String?>(null)
     private val installedModelsFlow = MutableStateFlow(localModelManager.listInstalledModels())
     private val pendingCloudConsentFlow = MutableStateFlow<RouterOutcome.NeedsCloudConsent?>(null)
     private val pendingActionProposalFlow = MutableStateFlow<String?>(null)
-    private val activeProviderBadgeFlow = MutableStateFlow("LAYER A · NATIVE ENGINE")
+    private val activeProviderBadgeFlow = MutableStateFlow("SMART OFFLINE ENGINE")
     private val lastLanguageFlow = MutableStateFlow(JarvisLanguage.ENGLISH)
 
     private val analyzedDocumentFlow = MutableStateFlow<AnalyzedDocument?>(null)
     private val pendingWorkflowFlow = MutableStateFlow<PendingWorkflowContinuation?>(null)
     private val studioBannerFlow = MutableStateFlow<String?>(null)
+
+    private val cloudTestStatusFlow = MutableStateFlow<String?>(null)
+    private val quickWebSearchFlow = MutableStateFlow<String?>(null)
+    private val pendingSensitiveActionFlow = MutableStateFlow<String?>(null)
+    private val biometricCapFlow = MutableStateFlow(biometricGuard.checkCapability())
 
     private val filteredMemoriesFlow = memoryQueryFlow.flatMapLatest { query ->
         if (query.isBlank()) memoryDao.observeAll() else memoryDao.search(query.trim())
@@ -232,11 +250,21 @@ class JarvisViewModel @Inject constructor(
         Phase3StorageBundle(workflows, skills, notifications, screenSnap, overlayRunning)
     }
 
-    private val phase3BundleFlow = combine(
+    private val phase4BundleFlow = combine(
+        analyzedDocumentFlow,
+        biometricCapFlow,
+        cloudTestStatusFlow,
+        quickWebSearchFlow,
+        pendingSensitiveActionFlow
+    ) { doc, bioCap, testStatus, webQuery, sensitiveAct ->
+        Phase4Bundle(doc, bioCap, testStatus, webQuery, sensitiveAct)
+    }
+
+    private val phase3And4BundleFlow = combine(
         phase3StorageBundleFlow,
-        analyzedDocumentFlow
-    ) { storage, doc ->
-        Phase3FullBundle(storage, doc)
+        phase4BundleFlow
+    ) { p3, p4 ->
+        p3 to p4
     }
 
     val uiState: StateFlow<JarvisUiState> = combine(
@@ -244,8 +272,8 @@ class JarvisViewModel @Inject constructor(
         statusBundleFlow,
         voiceAndModelBundleFlow,
         aiGateBundleFlow,
-        phase3BundleFlow
-    ) { data, status, vm, gate, p3 ->
+        phase3And4BundleFlow
+    ) { data, status, vm, gate, (p3, p4) ->
         JarvisUiState(
             settings = data.settings,
             telemetry = status.telemetry,
@@ -265,15 +293,19 @@ class JarvisViewModel @Inject constructor(
             pendingActionProposal = gate.proposal,
             activeProviderBadge = gate.providerBadge,
             lastDetectedLanguage = vm.detectedLanguage,
-            workflows = p3.storage.workflows,
-            installedSkills = p3.storage.skills,
+            workflows = p3.workflows,
+            installedSkills = p3.skills,
             marketplaceCatalog = skillRegistry.marketplaceCatalog,
-            smartNotifications = p3.storage.notifications,
-            screenSnapshot = p3.storage.screenSnapshot,
-            overlayRunning = p3.storage.overlayRunning,
-            analyzedDocument = p3.document,
+            smartNotifications = p3.notifications,
+            screenSnapshot = p3.screenSnapshot,
+            overlayRunning = p3.overlayRunning,
+            analyzedDocument = p4.document,
             pendingWorkflowConfirmation = gate.pendingWorkflow,
-            studioStatusBanner = gate.studioBanner
+            studioStatusBanner = gate.studioBanner,
+            biometricCapability = p4.biometricCapability,
+            cloudTestStatus = p4.cloudTestStatus,
+            quickWebSearchQuery = p4.quickWebSearchQuery,
+            pendingSensitiveAction = p4.pendingSensitiveAction
         )
     }.stateIn(
         scope = viewModelScope,
@@ -283,12 +315,15 @@ class JarvisViewModel @Inject constructor(
             permissions = permissionManager.getAllStatuses(),
             installedLocalModels = localModelManager.listInstalledModels(),
             recommendedModels = localModelManager.recommendedCatalog,
-            marketplaceCatalog = skillRegistry.marketplaceCatalog
+            marketplaceCatalog = skillRegistry.marketplaceCatalog,
+            biometricCapability = biometricGuard.checkCapability()
         )
     )
 
     init {
         viewModelScope.launch {
+            // Migrate any legacy plaintext keys into Android Keystore AES-256-GCM
+            preferences.migrateLegacySecretsToKeystore()
             workflowEngine.ensureDefaultWorkflows()
             skillRegistry.ensureSeeded()
         }
@@ -300,9 +335,16 @@ class JarvisViewModel @Inject constructor(
     }
 
     fun refreshDeviceState() {
-        telemetryFlow.value = telemetryProvider.snapshot()
+        val snap = telemetryProvider.snapshot()
+        telemetryFlow.value = snap
         permissionsFlow.value = permissionManager.getAllStatuses()
         installedModelsFlow.value = localModelManager.listInstalledModels()
+        biometricCapFlow.value = biometricGuard.checkCapability()
+
+        // Proactively conserve battery/RAM on low battery
+        if (snap.batteryPercent in 1..15) {
+            viewModelScope.launch { localLlmProvider.unloadModel() }
+        }
     }
 
     fun submitCommand(
@@ -331,12 +373,9 @@ class JarvisViewModel @Inject constructor(
             }
 
             if (currentSettings.emergencyDisableActive) {
-                val blocked = "Assistant execution is halted because Emergency Disable is active. Turn it off in Settings to resume."
+                val blocked = "Assistant execution is halted because Emergency Disable is active. Disable it in Settings or System Monitor to resume."
                 latestReplyFlow.value = blocked
-                pendingPermissionFlow.value = null
-                pendingCloudConsentFlow.value = null
-                pendingActionProposalFlow.value = null
-                pendingWorkflowFlow.value = null
+                clearPendingGates()
                 messageDao.insert(
                     MessageEntity(
                         isFromUser = false,
@@ -358,10 +397,7 @@ class JarvisViewModel @Inject constructor(
             }
 
             isProcessingFlow.value = true
-            pendingPermissionFlow.value = null
-            pendingCloudConsentFlow.value = null
-            pendingActionProposalFlow.value = null
-            pendingWorkflowFlow.value = null
+            clearPendingGates()
 
             when (val outcome = aiRouter.route(trimmed, cloudConsentApprovedForCall)) {
                 is RouterOutcome.NativeHandled -> {
@@ -382,6 +418,7 @@ class JarvisViewModel @Inject constructor(
                     }
                     latestReplyFlow.value = displayText
                     pendingWorkflowFlow.value = outcome.pendingWorkflowConfirmation
+                    quickWebSearchFlow.value = outcome.offerQuickWebSearch
                     if (outcome.pendingWorkflowConfirmation == null) {
                         pendingActionProposalFlow.value = outcome.proposedCommand
                     }
@@ -412,7 +449,7 @@ class JarvisViewModel @Inject constructor(
                 is RouterOutcome.NeedsCloudConsent -> {
                     lastLanguageFlow.value = outcome.detectedLanguage
                     pendingCloudConsentFlow.value = outcome
-                    val promptMsg = "Consent required before contacting ${outcome.providerName} (${outcome.modelName}). Approve below to continue or keep operating offline."
+                    val promptMsg = "Consent required before contacting ${outcome.providerName} (${outcome.modelName}). Approve below to continue or stay offline."
                     latestReplyFlow.value = promptMsg
                     actionLogDao.insert(
                         ActionLogEntity(
@@ -428,6 +465,15 @@ class JarvisViewModel @Inject constructor(
             isProcessingFlow.value = false
             refreshDeviceState()
         }
+    }
+
+    private fun clearPendingGates() {
+        pendingPermissionFlow.value = null
+        pendingCloudConsentFlow.value = null
+        pendingActionProposalFlow.value = null
+        pendingWorkflowFlow.value = null
+        quickWebSearchFlow.value = null
+        pendingSensitiveActionFlow.value = null
     }
 
     private suspend fun handleNativeResult(
@@ -482,6 +528,28 @@ class JarvisViewModel @Inject constructor(
                 )
             }
 
+            is CommandResult.ConfirmationRequired -> {
+                latestReplyFlow.value = result.message
+                pendingSensitiveActionFlow.value = result.proposedAction
+                messageDao.insert(
+                    MessageEntity(
+                        isFromUser = false,
+                        content = result.message,
+                        executionLayer = ExecutionLayer.SYSTEM.name,
+                        providerName = "Safety Guard",
+                        isOffline = isOffline
+                    )
+                )
+                actionLogDao.insert(
+                    ActionLogEntity(
+                        commandInput = commandInput,
+                        actionType = result.actionType,
+                        status = "NEEDS_CONFIRMATION",
+                        detail = result.proposedAction
+                    )
+                )
+            }
+
             is CommandResult.Failure -> {
                 latestReplyFlow.value = result.message
                 messageDao.insert(
@@ -505,6 +573,163 @@ class JarvisViewModel @Inject constructor(
             }
 
             is CommandResult.HandOffToAi -> Unit
+        }
+    }
+
+    // Phase 4: Biometric Gate Helper for Sensitive Operations
+    fun runWithBiometricProtection(
+        activity: FragmentActivity?,
+        title: String,
+        subtitle: String,
+        onAuthorized: () -> Unit
+    ) {
+        if (!uiState.value.settings.biometricLockEnabled) {
+            onAuthorized()
+            return
+        }
+        biometricGuard.authenticate(
+            activity = activity,
+            title = title,
+            subtitle = subtitle,
+            onSuccess = {
+                viewModelScope.launch {
+                    actionLogDao.insert(
+                        ActionLogEntity(
+                            commandInput = title,
+                            actionType = "BIOMETRIC_AUTH",
+                            status = "SUCCESS",
+                            detail = subtitle
+                        )
+                    )
+                }
+                onAuthorized()
+            },
+            onDenied = { reason ->
+                latestReplyFlow.value = reason
+                viewModelScope.launch {
+                    actionLogDao.insert(
+                        ActionLogEntity(
+                            commandInput = title,
+                            actionType = "BIOMETRIC_AUTH",
+                            status = "DENIED",
+                            detail = reason
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    fun confirmSensitiveAction(activity: FragmentActivity?, approve: Boolean) {
+        val action = pendingSensitiveActionFlow.value ?: return
+        if (!approve) {
+            pendingSensitiveActionFlow.value = null
+            latestReplyFlow.value = "Sensitive action \"$action\" cancelled."
+            return
+        }
+        runWithBiometricProtection(
+            activity = activity,
+            title = "Authorize Sensitive Action",
+            subtitle = "Confirm: $action"
+        ) {
+            pendingSensitiveActionFlow.value = null
+            // Open safe Android Share / Search chooser rather than silently messaging or deleting
+            submitCommand("share $action", recordUserTurn = false)
+        }
+    }
+
+    fun executeQuickWebSearch() {
+        val query = quickWebSearchFlow.value ?: return
+        quickWebSearchFlow.value = null
+        submitCommand("search google for $query", recordUserTurn = false)
+    }
+
+    fun testCloudConnection() {
+        viewModelScope.launch {
+            cloudTestStatusFlow.value = "Testing connection..."
+            val s = uiState.value.settings
+            val result = when (s.cloudProviderType) {
+                CloudProviderType.GEMINI -> geminiCloudProvider.testConnection()
+                CloudProviderType.OPENAI_COMPATIBLE -> openAiCompatibleProvider.testConnection()
+            }
+            cloudTestStatusFlow.value = result
+            actionLogDao.insert(
+                ActionLogEntity(
+                    commandInput = "Test Cloud API",
+                    actionType = "CLOUD_TEST",
+                    status = if (result.startsWith("Success")) "SUCCESS" else "FAILED",
+                    detail = result
+                )
+            )
+        }
+    }
+
+    fun wipeEncryptedVault(activity: FragmentActivity?) {
+        runWithBiometricProtection(
+            activity = activity,
+            title = "Wipe Keystore Credentials",
+            subtitle = "Verify identity to erase saved encrypted API keys."
+        ) {
+            viewModelScope.launch {
+                preferences.clearEncryptedCredentials()
+                cloudTestStatusFlow.value = "All encrypted API keys wiped from Android Keystore vault."
+                actionLogDao.insert(
+                    ActionLogEntity(
+                        commandInput = "Wipe Keystore Vault",
+                        actionType = "SECURITY_WIPE",
+                        status = "SUCCESS",
+                        detail = "Encrypted credentials deleted"
+                    )
+                )
+            }
+        }
+    }
+
+    fun clearAllMemoriesProtected(activity: FragmentActivity?) {
+        runWithBiometricProtection(
+            activity = activity,
+            title = "Clear Personal Memory Vault",
+            subtitle = "Verify identity to delete all local memories."
+        ) {
+            viewModelScope.launch {
+                memoryDao.clearAll()
+                latestReplyFlow.value = "All personal memories erased."
+            }
+        }
+    }
+
+    fun clearActionLogsProtected(activity: FragmentActivity?) {
+        runWithBiometricProtection(
+            activity = activity,
+            title = "Clear Security Audit Logs",
+            subtitle = "Verify identity to erase activity logs."
+        ) {
+            viewModelScope.launch {
+                actionLogDao.clearAll()
+            }
+        }
+    }
+
+    fun setEmergencyDisableProtected(activity: FragmentActivity?, active: Boolean) {
+        if (active) {
+            // Turning emergency stop ON must always be instant with zero friction
+            setEmergencyDisable(true)
+        } else {
+            runWithBiometricProtection(
+                activity = activity,
+                title = "Resume JARVIS Core",
+                subtitle = "Verify identity to turn off Emergency Disable."
+            ) {
+                setEmergencyDisable(false)
+            }
+        }
+    }
+
+    fun exportAuditLogsText(): String {
+        val logs = uiState.value.actionLogs
+        if (logs.isEmpty()) return "No audit logs recorded."
+        return logs.joinToString("\n") {
+            "[${it.status}] ${it.actionType} | ${it.commandInput} -> ${it.detail}"
         }
     }
 
@@ -771,7 +996,7 @@ class JarvisViewModel @Inject constructor(
     fun dismissCloudConsent() {
         val pending = pendingCloudConsentFlow.value ?: return
         pendingCloudConsentFlow.value = null
-        latestReplyFlow.value = "Cloud request cancelled. Staying offline with Native Engine."
+        latestReplyFlow.value = "Cloud request cancelled. Staying offline."
         viewModelScope.launch {
             actionLogDao.insert(
                 ActionLogEntity(
@@ -824,7 +1049,7 @@ class JarvisViewModel @Inject constructor(
 
     fun toggleVoiceListening() {
         if (uiState.value.settings.emergencyDisableActive) {
-            latestReplyFlow.value = "Emergency Disable is active. Turn it off in Settings to use voice."
+            latestReplyFlow.value = "Emergency Disable is active. Turn it off to use voice."
             return
         }
         if (voiceManager.voiceState.value.isListening) {
@@ -947,10 +1172,6 @@ class JarvisViewModel @Inject constructor(
         viewModelScope.launch { memoryDao.delete(memory) }
     }
 
-    fun clearActionLogs() {
-        viewModelScope.launch { actionLogDao.clearAll() }
-    }
-
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferences.updateTheme(mode) }
     fun setAccentPreset(preset: AccentPreset) = viewModelScope.launch { preferences.updateAccent(preset) }
     fun setAnimationQuality(quality: AnimationQuality) = viewModelScope.launch { preferences.updateAnimationQuality(quality) }
@@ -963,7 +1184,7 @@ class JarvisViewModel @Inject constructor(
     fun setCloudProviderType(type: CloudProviderType) = viewModelScope.launch { preferences.updateCloudProviderType(type) }
     fun saveGeminiCredentials(apiKey: String, model: String) = viewModelScope.launch {
         preferences.updateGeminiCredentials(apiKey, model)
-        latestReplyFlow.value = "Saved Gemini configuration ($model) locally."
+        cloudTestStatusFlow.value = "Gemini key encrypted in Android Keystore & Cloud AI enabled."
     }
     fun saveCustomProvider(
         name: String,
@@ -973,16 +1194,18 @@ class JarvisViewModel @Inject constructor(
         isFreeTier: Boolean
     ) = viewModelScope.launch {
         preferences.updateCustomProvider(name, baseUrl, apiKey, modelId, isFreeTier)
-        latestReplyFlow.value = "Saved custom OpenAI-compatible provider ($name)."
+        cloudTestStatusFlow.value = "Custom provider encrypted in Android Keystore."
     }
     fun setRequireCloudConsent(require: Boolean) = viewModelScope.launch { preferences.updateRequireCloudConsent(require) }
     fun setLanguageCode(code: String) = viewModelScope.launch { preferences.updateLanguageCode(code) }
     fun setTtsAutoSpeak(enabled: Boolean) = viewModelScope.launch { preferences.updateTtsAutoSpeak(enabled) }
     fun setTrustedAutonomy(enabled: Boolean) = viewModelScope.launch { preferences.updateTrustedAutonomy(enabled) }
+    fun setBiometricLock(enabled: Boolean) = viewModelScope.launch { preferences.updateBiometricLock(enabled) }
+
     fun setEmergencyDisable(active: Boolean) = viewModelScope.launch {
         preferences.setEmergencyDisable(active)
         if (active) {
-            pendingWorkflowFlow.value = null
+            clearPendingGates()
             voiceManager.stopListening()
             voiceManager.stopSpeaking()
             JarvisVoiceService.stop(appContext)
@@ -1029,8 +1252,11 @@ class JarvisViewModel @Inject constructor(
         val overlayRunning: Boolean
     )
 
-    private data class Phase3FullBundle(
-        val storage: Phase3StorageBundle,
-        val document: AnalyzedDocument?
+    private data class Phase4Bundle(
+        val document: AnalyzedDocument?,
+        val biometricCapability: BiometricCapability,
+        val cloudTestStatus: String?,
+        val quickWebSearchQuery: String?,
+        val pendingSensitiveAction: String?
     )
 }

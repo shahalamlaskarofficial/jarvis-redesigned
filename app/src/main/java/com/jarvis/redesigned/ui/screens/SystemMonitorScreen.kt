@@ -20,10 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jarvis.redesigned.ui.components.GlassActionPill
@@ -48,12 +53,15 @@ fun SystemMonitorScreen(
     state: JarvisUiState,
     onRefresh: () -> Unit,
     onOpenPermission: (String) -> Unit,
+    onToggleEmergencyDisable: (Boolean) -> Unit,
     onClearNotifications: () -> Unit,
     onAskAiAboutScreen: () -> Unit,
     onClearScreenSnapshot: () -> Unit,
+    onExportAuditLogs: () -> String,
     onClearLogs: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
+    val clipboard = LocalClipboardManager.current
     val runtimePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
@@ -67,6 +75,59 @@ fun SystemMonitorScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Phase 4 Security Posture & Emergency Kill Switch
+        item {
+            SectionHeader(
+                title = "Security Posture & Kill Switch",
+                subtitle = "Android Keystore AES-256-GCM · Biometric Guard · Adaptive Profiler"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = if (state.settings.emergencyDisableActive) colors.danger else colors.glassBorder
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    MetricBlock(
+                        "KEYSTORE",
+                        if (state.settings.keystoreEncrypted) "AES-256" else "UNAVAILABLE",
+                        "Hardware Vault"
+                    )
+                    MetricBlock(
+                        "BIOMETRICS",
+                        if (state.settings.biometricLockEnabled) "LOCKED" else "OPTIONAL",
+                        state.biometricCapability.label.take(18)
+                    )
+                    MetricBlock(
+                        "TIER",
+                        state.telemetry.performanceTier.name.replace("_", " "),
+                        "${state.telemetry.cpuCores} Cores"
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { onToggleEmergencyDisable(!state.settings.emergencyDisableActive) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (state.settings.emergencyDisableActive) colors.success else colors.danger
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        if (state.settings.emergencyDisableActive) {
+                            "Resume JARVIS Assistant"
+                        } else {
+                            "Emergency Disable Assistant"
+                        }
+                    )
+                }
+            }
+        }
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -77,11 +138,7 @@ fun SystemMonitorScreen(
                     title = "Live Hardware Telemetry",
                     subtitle = state.telemetry.deviceModel
                 )
-                GlassActionPill(
-                    label = "Refresh",
-                    icon = Icons.Rounded.Refresh,
-                    onClick = onRefresh
-                )
+                GlassActionPill(label = "Refresh", icon = Icons.Rounded.Refresh, onClick = onRefresh)
             }
         }
 
@@ -92,8 +149,16 @@ fun SystemMonitorScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    MetricBlock("BATTERY", "${t.batteryPercent}%", if (t.isCharging) "Charging" else "Discharging")
-                    MetricBlock("JVM HEAP", "${t.appHeapMb} MB", if (t.isLowRamDevice) "Low-RAM Tier" else "Standard")
+                    MetricBlock(
+                        "BATTERY",
+                        "${t.batteryPercent}%",
+                        when {
+                            t.isPowerSaveMode -> "Power Saver"
+                            t.isCharging -> "Charging"
+                            else -> "On Battery"
+                        }
+                    )
+                    MetricBlock("JVM HEAP", "${t.appHeapMb} MB", t.performanceTier.displayName)
                     MetricBlock("NETWORK", if (t.isOnline) "ONLINE" else "OFFLINE", t.networkLabel)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
@@ -119,8 +184,9 @@ fun SystemMonitorScreen(
         }
 
         item {
+            val grantedCount = state.permissions.count { it.isGranted }
             SectionHeader(
-                title = "Android Permission Dashboard",
+                title = "Android Permission Dashboard ($grantedCount/${state.permissions.size})",
                 subtitle = "Explicit, transparent OS controls — zero hidden access"
             )
         }
@@ -138,16 +204,8 @@ fun SystemMonitorScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = perm.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = perm.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
-                        )
+                        Text(text = perm.title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Text(text = perm.description, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                     }
                     if (!perm.isGranted) {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -181,11 +239,7 @@ fun SystemMonitorScreen(
                     subtitle = "${state.smartNotifications.size} in-memory alert(s) · OTPs redacted"
                 )
                 if (state.smartNotifications.isNotEmpty()) {
-                    GlassActionPill(
-                        label = "Clear",
-                        icon = Icons.Rounded.Delete,
-                        onClick = onClearNotifications
-                    )
+                    GlassActionPill(label = "Clear", icon = Icons.Rounded.Delete, onClick = onClearNotifications)
                 }
             }
         }
@@ -208,11 +262,7 @@ fun SystemMonitorScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.accent
                     )
-                    Text(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary
-                    )
+                    Text(text = item.text, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                 }
             }
         }
@@ -238,11 +288,7 @@ fun SystemMonitorScreen(
                         color = colors.accent
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = snap.extractedText.take(360),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary
-                    )
+                    Text(text = snap.extractedText.take(360), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onAskAiAboutScreen, shape = RoundedCornerShape(10.dp)) {
@@ -265,15 +311,18 @@ fun SystemMonitorScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SectionHeader(
-                    title = "Action Audit Log",
-                    subtitle = "${state.actionLogs.size} recorded commands"
+                    title = "Activity & Security Audit Log",
+                    subtitle = "${state.actionLogs.size} recorded events"
                 )
                 if (state.actionLogs.isNotEmpty()) {
-                    GlassActionPill(
-                        label = "Clear",
-                        icon = Icons.Rounded.Delete,
-                        onClick = onClearLogs
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlassActionPill(
+                            label = "Copy",
+                            icon = Icons.Rounded.ContentCopy,
+                            onClick = { clipboard.setText(AnnotatedString(onExportAuditLogs())) }
+                        )
+                        GlassActionPill(label = "Clear", icon = Icons.Rounded.Delete, onClick = onClearLogs)
+                    }
                 }
             }
         }
@@ -282,7 +331,7 @@ fun SystemMonitorScreen(
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "No actions executed yet. Every native command, workflow, AI route, and consent check will appear here.",
+                        text = "No actions executed yet. Every command, workflow, biometric check, and AI route is logged here.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
@@ -291,11 +340,7 @@ fun SystemMonitorScreen(
         } else {
             val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
             items(state.actionLogs, key = { it.id }) { log ->
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 14.dp,
-                    padding = PaddingValues(12.dp)
-                ) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, padding = PaddingValues(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -322,11 +367,7 @@ fun SystemMonitorScreen(
                         color = colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        text = log.detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                    Text(text = log.detail, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
             }
         }

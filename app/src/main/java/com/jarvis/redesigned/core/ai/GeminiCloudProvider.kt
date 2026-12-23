@@ -26,7 +26,7 @@ class GeminiCloudProvider @Inject constructor(
     override suspend fun generate(request: AiRequest): AiProviderResult = withContext(Dispatchers.IO) {
         val settings = preferences.settingsFlow.first()
         val apiKey = settings.geminiApiKey.trim()
-        val model = settings.selectedCloudModel.trim().ifEmpty { "gemini-2.5-flash" }
+        val primaryModel = settings.selectedCloudModel.trim().ifEmpty { "gemini-2.5-flash" }
 
         if (apiKey.isEmpty()) {
             return@withContext AiProviderResult.Unavailable(
@@ -35,6 +35,30 @@ class GeminiCloudProvider @Inject constructor(
             )
         }
 
+        val firstAttempt = callModel(apiKey, primaryModel, request)
+        if (firstAttempt is AiProviderResult.Failure && firstAttempt.message.contains("404") && primaryModel != "gemini-2.0-flash") {
+            return@withContext callModel(apiKey, "gemini-2.0-flash", request)
+        }
+        firstAttempt
+    }
+
+    suspend fun testConnection(): String {
+        val testReq = AiRequest(
+            userMessage = "Reply with only: Connected.",
+            history = emptyList(),
+            memorySummary = "",
+            detectedLanguage = com.jarvis.redesigned.core.language.JarvisLanguage.ENGLISH,
+            maxTokens = 32
+        )
+        return when (val res = generate(testReq)) {
+            is AiProviderResult.Success -> "Success: Connected to ${res.providerName} (${res.modelName})."
+            is AiProviderResult.RateLimited -> "Rate limited: ${res.detail}"
+            is AiProviderResult.Unavailable -> "Not ready: ${res.reason}"
+            is AiProviderResult.Failure -> "Failed: ${res.message}"
+        }
+    }
+
+    private fun callModel(apiKey: String, model: String, request: AiRequest): AiProviderResult {
         val contents = JSONArray()
         request.history.takeLast(8).forEach { turn ->
             contents.put(
@@ -64,7 +88,7 @@ class GeminiCloudProvider @Inject constructor(
                 "generationConfig",
                 JSONObject().apply {
                     put("temperature", 0.65)
-                    put("maxOutputTokens", 700)
+                    put("maxOutputTokens", request.maxTokens)
                 }
             )
         }
@@ -77,7 +101,7 @@ class GeminiCloudProvider @Inject constructor(
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        try {
+        return try {
             httpClient.newCall(httpReq).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 when (resp.code) {
@@ -93,7 +117,7 @@ class GeminiCloudProvider @Inject constructor(
                             .trim()
 
                         if (text.isEmpty()) {
-                            return@withContext AiProviderResult.Failure(
+                            return AiProviderResult.Failure(
                                 providerName = "Gemini ($model)",
                                 message = "Gemini returned an empty response."
                             )
@@ -123,7 +147,7 @@ class GeminiCloudProvider @Inject constructor(
                         }.getOrNull().orEmpty().ifEmpty { "HTTP ${resp.code}" }
                         AiProviderResult.Failure(
                             providerName = "Gemini ($model)",
-                            message = "Gemini API error: $errMsg"
+                            message = "Gemini API error (${resp.code}): $errMsg"
                         )
                     }
                 }

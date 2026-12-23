@@ -7,9 +7,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.jarvis.redesigned.core.security.SecureVault
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,8 +20,19 @@ private val Context.jarvisDataStore: DataStore<Preferences> by preferencesDataSt
     name = "jarvis_preferences"
 )
 
-enum class ThemeMode { AMOLED, DARK, LIGHT }
-enum class AccentPreset { CYAN_ARC, EMERALD_PULSE, AMBER_STARK, VIOLET_NEURAL }
+enum class ThemeMode(val label: String) {
+    DARK("Obsidian"),
+    AMOLED("Midnight"),
+    LIGHT("Soft Light")
+}
+
+enum class AccentPreset(val displayName: String) {
+    CYAN_ARC("Frost Sapphire"),
+    EMERALD_PULSE("Sage Mist"),
+    AMBER_STARK("Warm Sand"),
+    VIOLET_NEURAL("Soft Lilac")
+}
+
 enum class AnimationQuality { ADAPTIVE, HIGH, BATTERY_SAVER }
 enum class PreferredAiMode { AUTO_FREE_FIRST, NATIVE_ONLY, LOCAL_PREFERRED, CLOUD_PREFERRED }
 enum class CloudProviderType { GEMINI, OPENAI_COMPATIBLE }
@@ -34,11 +48,11 @@ enum class AssistantMode(val displayName: String, val aiDirective: String) {
 enum class AssistantPersonality(val displayName: String, val systemPromptTone: String) {
     CLASSIC_JARVIS(
         "Classic JARVIS",
-        "Speak with composed, crisp, subtly witty British-inspired technical poise—like an executive AI butler."
+        "Speak with composed, crisp, subtly witty technical poise—like an intelligent executive assistant."
     ),
     TACTICAL_CONCISE(
         "Tactical Concise",
-        "Zero fluff. Lead with direct answers, bullet points, and telemetry-style clarity."
+        "Zero fluff. Lead with direct answers, crisp bullet points, and telemetry-style clarity."
     ),
     WARM_MENTOR(
         "Warm Mentor",
@@ -46,12 +60,12 @@ enum class AssistantPersonality(val displayName: String, val systemPromptTone: S
     ),
     PLAYFUL_COMPANION(
         "Playful Companion",
-        "Stay sharp and helpful with light, friendly humor and conversational energy."
+        "Stay sharp and helpful with light, friendly wit and natural conversational flow."
     )
 }
 
 data class JarvisSettings(
-    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.CYAN_ARC,
     val animationQuality: AnimationQuality = AnimationQuality.ADAPTIVE,
     val preferredAiMode: PreferredAiMode = PreferredAiMode.AUTO_FREE_FIRST,
@@ -77,12 +91,16 @@ data class JarvisSettings(
     val assistantMode: AssistantMode = AssistantMode.STANDARD,
     val personality: AssistantPersonality = AssistantPersonality.CLASSIC_JARVIS,
     val briefingCity: String = "",
-    val dailyBriefingScheduled: Boolean = false
+    val dailyBriefingScheduled: Boolean = false,
+    // Phase 4 Security
+    val biometricLockEnabled: Boolean = false,
+    val keystoreEncrypted: Boolean = true
 )
 
 @Singleton
 class JarvisPreferences @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val secureVault: SecureVault
 ) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -98,10 +116,10 @@ class JarvisPreferences @Inject constructor(
         val EMERGENCY_DISABLE = booleanPreferencesKey("emergency_disable")
 
         val CLOUD_PROVIDER_TYPE = stringPreferencesKey("cloud_provider_type")
-        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
+        val LEGACY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val CUSTOM_PROVIDER_NAME = stringPreferencesKey("custom_provider_name")
         val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
-        val CUSTOM_API_KEY = stringPreferencesKey("custom_api_key")
+        val LEGACY_CUSTOM_API_KEY = stringPreferencesKey("custom_api_key")
         val CUSTOM_MODEL_ID = stringPreferencesKey("custom_model_id")
         val CUSTOM_PROVIDER_FREE_TIER = booleanPreferencesKey("custom_provider_free_tier")
         val LOCAL_MODEL_PATH = stringPreferencesKey("local_model_path")
@@ -112,13 +130,24 @@ class JarvisPreferences @Inject constructor(
         val PERSONALITY = stringPreferencesKey("personality")
         val BRIEFING_CITY = stringPreferencesKey("briefing_city")
         val DAILY_BRIEFING_SCHEDULED = booleanPreferencesKey("daily_briefing_scheduled")
+        val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
     }
 
-    val settingsFlow: Flow<JarvisSettings> = context.jarvisDataStore.data.map { prefs ->
+    private val vaultRevision = MutableStateFlow(0)
+
+    val settingsFlow: Flow<JarvisSettings> = combine(
+        context.jarvisDataStore.data,
+        vaultRevision
+    ) { prefs, _ ->
+        val encGemini = secureVault.getSecret(SecureVault.KEY_GEMINI_API)
+            .ifBlank { prefs[Keys.LEGACY_GEMINI_API_KEY].orEmpty() }
+        val encCustom = secureVault.getSecret(SecureVault.KEY_CUSTOM_API)
+            .ifBlank { prefs[Keys.LEGACY_CUSTOM_API_KEY].orEmpty() }
+
         JarvisSettings(
             themeMode = runCatching {
-                ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.AMOLED.name)
-            }.getOrDefault(ThemeMode.AMOLED),
+                ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
+            }.getOrDefault(ThemeMode.DARK),
             accentPreset = runCatching {
                 AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.CYAN_ARC.name)
             }.getOrDefault(AccentPreset.CYAN_ARC),
@@ -138,10 +167,10 @@ class JarvisPreferences @Inject constructor(
             cloudProviderType = runCatching {
                 CloudProviderType.valueOf(prefs[Keys.CLOUD_PROVIDER_TYPE] ?: CloudProviderType.GEMINI.name)
             }.getOrDefault(CloudProviderType.GEMINI),
-            geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
+            geminiApiKey = encGemini,
             customProviderName = prefs[Keys.CUSTOM_PROVIDER_NAME] ?: "Custom OpenAI-Compatible",
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "https://api.groq.com/openai/v1",
-            customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
+            customApiKey = encCustom,
             customModelId = prefs[Keys.CUSTOM_MODEL_ID] ?: "llama-3.1-8b-instant",
             customProviderFreeTier = prefs[Keys.CUSTOM_PROVIDER_FREE_TIER] ?: true,
             selectedLocalModelPath = prefs[Keys.LOCAL_MODEL_PATH] ?: "",
@@ -154,8 +183,43 @@ class JarvisPreferences @Inject constructor(
                 AssistantPersonality.valueOf(prefs[Keys.PERSONALITY] ?: AssistantPersonality.CLASSIC_JARVIS.name)
             }.getOrDefault(AssistantPersonality.CLASSIC_JARVIS),
             briefingCity = prefs[Keys.BRIEFING_CITY] ?: "",
-            dailyBriefingScheduled = prefs[Keys.DAILY_BRIEFING_SCHEDULED] ?: false
+            dailyBriefingScheduled = prefs[Keys.DAILY_BRIEFING_SCHEDULED] ?: false,
+            biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
+            keystoreEncrypted = secureVault.isKeystoreReady()
         )
+    }
+
+    /**
+     * Migrates any legacy Phase 2/3 plaintext API keys into Android Keystore AES-256-GCM
+     * and removes the plaintext copies from DataStore.
+     */
+    suspend fun migrateLegacySecretsToKeystore() {
+        val current = context.jarvisDataStore.data.first()
+        val legacyGemini = current[Keys.LEGACY_GEMINI_API_KEY].orEmpty()
+        val legacyCustom = current[Keys.LEGACY_CUSTOM_API_KEY].orEmpty()
+        if (legacyGemini.isNotBlank() || legacyCustom.isNotBlank()) {
+            if (legacyGemini.isNotBlank()) {
+                secureVault.putSecret(SecureVault.KEY_GEMINI_API, legacyGemini)
+            }
+            if (legacyCustom.isNotBlank()) {
+                secureVault.putSecret(SecureVault.KEY_CUSTOM_API, legacyCustom)
+            }
+            context.jarvisDataStore.edit {
+                it.remove(Keys.LEGACY_GEMINI_API_KEY)
+                it.remove(Keys.LEGACY_CUSTOM_API_KEY)
+            }
+            vaultRevision.value += 1
+        }
+    }
+
+    suspend fun clearEncryptedCredentials() {
+        secureVault.clearAllSecrets()
+        context.jarvisDataStore.edit {
+            it.remove(Keys.LEGACY_GEMINI_API_KEY)
+            it.remove(Keys.LEGACY_CUSTOM_API_KEY)
+            it[Keys.CLOUD_ENABLED] = false
+        }
+        vaultRevision.value += 1
     }
 
     suspend fun updateTheme(mode: ThemeMode) {
@@ -193,10 +257,17 @@ class JarvisPreferences @Inject constructor(
     }
 
     suspend fun updateGeminiCredentials(apiKey: String, model: String) {
+        secureVault.putSecret(SecureVault.KEY_GEMINI_API, apiKey.trim())
         context.jarvisDataStore.edit {
-            it[Keys.GEMINI_API_KEY] = apiKey.trim()
+            it.remove(Keys.LEGACY_GEMINI_API_KEY)
             it[Keys.CLOUD_MODEL] = model.trim().ifEmpty { "gemini-2.5-flash" }
+            if (apiKey.trim().isNotEmpty()) {
+                it[Keys.CLOUD_ENABLED] = true
+                it[Keys.CLOUD_PROVIDER_TYPE] = CloudProviderType.GEMINI.name
+                it[Keys.CLOUD_PROVIDER] = "Gemini Free-Tier"
+            }
         }
+        vaultRevision.value += 1
     }
 
     suspend fun updateCustomProvider(
@@ -206,17 +277,22 @@ class JarvisPreferences @Inject constructor(
         modelId: String,
         isFreeTier: Boolean
     ) {
+        secureVault.putSecret(SecureVault.KEY_CUSTOM_API, apiKey.trim())
         context.jarvisDataStore.edit {
+            it.remove(Keys.LEGACY_CUSTOM_API_KEY)
             val cleanName = name.trim().ifEmpty { "Custom OpenAI-Compatible" }
             it[Keys.CUSTOM_PROVIDER_NAME] = cleanName
             it[Keys.CUSTOM_BASE_URL] = baseUrl.trim().trimEnd('/')
-            it[Keys.CUSTOM_API_KEY] = apiKey.trim()
             it[Keys.CUSTOM_MODEL_ID] = modelId.trim()
             it[Keys.CUSTOM_PROVIDER_FREE_TIER] = isFreeTier
             if (it[Keys.CLOUD_PROVIDER_TYPE] == CloudProviderType.OPENAI_COMPATIBLE.name) {
                 it[Keys.CLOUD_PROVIDER] = cleanName
             }
+            if (baseUrl.isNotBlank() && modelId.isNotBlank()) {
+                it[Keys.CLOUD_ENABLED] = true
+            }
         }
+        vaultRevision.value += 1
     }
 
     suspend fun updateRequireCloudConsent(require: Boolean) {
@@ -255,6 +331,10 @@ class JarvisPreferences @Inject constructor(
 
     suspend fun updateTrustedAutonomy(enabled: Boolean) {
         context.jarvisDataStore.edit { it[Keys.TRUSTED_AUTONOMY] = enabled }
+    }
+
+    suspend fun updateBiometricLock(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
     }
 
     suspend fun setEmergencyDisable(active: Boolean) {

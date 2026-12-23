@@ -23,14 +23,17 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +88,8 @@ fun SettingsScreen(
     onSelectCloudProviderType: (CloudProviderType) -> Unit,
     onSaveGeminiCredentials: (String, String) -> Unit,
     onSaveCustomProvider: (String, String, String, String, Boolean) -> Unit,
+    onTestCloudConnection: () -> Unit,
+    onWipeEncryptedVault: () -> Unit,
     onToggleRequireCloudConsent: (Boolean) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onToggleTtsAutoSpeak: (Boolean) -> Unit,
@@ -96,6 +101,7 @@ fun SettingsScreen(
     onUnloadLocalModel: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onToggleTrustedAutonomy: (Boolean) -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
     onToggleEmergencyDisable: (Boolean) -> Unit
 ) {
     val colors = LocalJarvisColors.current
@@ -138,119 +144,78 @@ fun SettingsScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Eye-Friendly Appearance & Interface (Moved to top for instant comfort customization)
         item {
             SectionHeader(
-                title = "Personality, Modes & Daily Briefing",
-                subtitle = "Customize JARVIS tone, context profiles, weather briefing & floating orb"
+                title = "Eye-Friendly Theme & Accent",
+                subtitle = "Low-glare Obsidian glass surfaces and calm palettes"
             )
         }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Assistant Personality", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text("Surface Theme", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AssistantPersonality.entries) { p ->
+                    items(ThemeMode.entries) { mode ->
                         GlassActionPill(
-                            label = p.displayName,
-                            icon = if (s.personality == p) Icons.Rounded.CheckCircle else Icons.Rounded.Psychology,
-                            highlight = s.personality == p,
-                            onClick = { onSelectPersonality(p) }
+                            label = mode.label,
+                            icon = if (s.themeMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                            highlight = s.themeMode == mode,
+                            onClick = { onSelectTheme(mode) }
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Active Context Mode", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(14.dp))
+                Text("Calm Accent Palette", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AssistantMode.entries) { mode ->
+                    items(AccentPreset.entries) { preset ->
                         GlassActionPill(
-                            label = mode.displayName,
-                            icon = if (s.assistantMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                            highlight = s.assistantMode == mode,
-                            onClick = { onSelectMode(mode) }
+                            label = preset.displayName,
+                            icon = if (s.accentPreset == preset) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                            highlight = s.accentPreset == preset,
+                            onClick = { onSelectAccent(preset) }
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = colors.glassBorder)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Floating Assistant Bubble",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Draggable quick-access J orb over other apps (requires Overlay permission).",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Switch(checked = state.overlayRunning, onCheckedChange = onToggleOverlay)
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = colors.glassBorder)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = briefingCityInput,
-                    onValueChange = { briefingCityInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Briefing City (Keyless Free Open-Meteo Weather)") },
-                    singleLine = true
-                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Text("Animation Budget", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Schedule Daily Briefing Reminder",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary
-                    )
-                    Switch(checked = briefingScheduled, onCheckedChange = { briefingScheduled = it })
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Button(
-                    onClick = { onSaveBriefingConfig(briefingCityInput, briefingScheduled) },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Save Briefing Settings")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AnimationQuality.entries) { quality ->
+                        GlassActionPill(
+                            label = quality.name.replace("_", " "),
+                            icon = if (s.animationQuality == quality) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                            highlight = s.animationQuality == quality,
+                            onClick = { onSelectAnimQuality(quality) }
+                        )
+                    }
                 }
             }
         }
 
+        // Layer C — Free-First AI Routing & Encrypted Cloud Setup
         item {
             SectionHeader(
-                title = "Voice & Multilingual Engine",
-                subtitle = "English, Hindi, Assamese, Bengali & transparent wake-word"
+                title = "Connect AI Brain (Layer C · Optional Cloud)",
+                subtitle = "Keys encrypted at rest with Android Keystore AES-256-GCM"
             )
         }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Assistant Language", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text("Routing Priority", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(JarvisLanguage.entries) { lang ->
+                    items(PreferredAiMode.entries) { mode ->
                         GlassActionPill(
-                            label = lang.displayName,
-                            icon = if (s.languageCode == lang.code) Icons.Rounded.CheckCircle else Icons.Rounded.Language,
-                            highlight = s.languageCode == lang.code,
-                            onClick = { onSelectLanguage(lang.code) }
+                            label = mode.name.replace("_", " "),
+                            icon = if (s.preferredAiMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                            highlight = s.preferredAiMode == mode,
+                            onClick = { onSelectAiMode(mode) }
                         )
                     }
                 }
@@ -266,21 +231,21 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Speak Replies Automatically (TTS)",
+                            text = "Enable Optional Cloud Provider",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Reads responses using matching locale or device fallback.",
+                            text = "Auto-enables when you save a key. Falls back offline gracefully.",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary
                         )
                     }
-                    Switch(checked = s.ttsAutoSpeak, onCheckedChange = onToggleTtsAutoSpeak)
+                    Switch(checked = s.cloudEnabled, onCheckedChange = onToggleCloudEnabled)
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,41 +253,169 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Foreground Wake-Word (\"Hey Jarvis\")",
+                            text = "Ask Consent Before Cloud Requests",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Runs only with visible Android microphone notification.",
+                            text = "Non-free custom endpoints ALWAYS require explicit consent.",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary
                         )
                     }
-                    Switch(
-                        checked = state.voiceState.wakeWordActive,
-                        onCheckedChange = { enable ->
-                            if (!enable || hasMicPerm) {
-                                onToggleWakeWord(enable)
-                            } else {
-                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    Switch(checked = s.requireCloudConsent, onCheckedChange = onToggleRequireCloudConsent)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassActionPill(
+                        label = "Gemini",
+                        icon = if (s.cloudProviderType == CloudProviderType.GEMINI) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                        highlight = s.cloudProviderType == CloudProviderType.GEMINI,
+                        onClick = { onSelectCloudProviderType(CloudProviderType.GEMINI) }
+                    )
+                    GlassActionPill(
+                        label = "OpenAI-Compatible",
+                        icon = if (s.cloudProviderType == CloudProviderType.OPENAI_COMPATIBLE) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                        highlight = s.cloudProviderType == CloudProviderType.OPENAI_COMPATIBLE,
+                        onClick = { onSelectCloudProviderType(CloudProviderType.OPENAI_COMPATIBLE) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                if (s.cloudProviderType == CloudProviderType.GEMINI) {
+                    OutlinedTextField(
+                        value = geminiKeyInput,
+                        onValueChange = { geminiKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Gemini API Key (Free at aistudio.google.com)") },
+                        singleLine = true,
+                        visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
+                                Icon(
+                                    if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Toggle key visibility"
+                                )
                             }
                         }
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = geminiModelInput,
+                        onValueChange = { geminiModelInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Gemini Model (e.g. gemini-2.5-flash)") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onSaveGeminiCredentials(geminiKeyInput, geminiModelInput) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Encrypt & Save")
+                        }
+                        OutlinedButton(onClick = onTestCloudConnection, shape = RoundedCornerShape(10.dp)) {
+                            Text("Test Connection")
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = customNameInput,
+                        onValueChange = { customNameInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Provider Name (e.g. Groq / OpenRouter / Ollama)") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customUrlInput,
+                        onValueChange = { customUrlInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Base URL (e.g. https://api.groq.com/openai/v1)") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customModelInput,
+                        onValueChange = { customModelInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Model ID (e.g. llama-3.1-8b-instant)") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customKeyInput,
+                        onValueChange = { customKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("API Key (Encrypted in Keystore)") },
+                        singleLine = true,
+                        visualTransformation = if (showCustomKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showCustomKey = !showCustomKey }) {
+                                Icon(
+                                    if (showCustomKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Toggle key visibility"
+                                )
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Free-Tier Endpoint (No Charge)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                        Switch(checked = customFreeTier, onCheckedChange = { customFreeTier = it })
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                onSaveCustomProvider(
+                                    customNameInput,
+                                    customUrlInput,
+                                    customKeyInput,
+                                    customModelInput,
+                                    customFreeTier
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Encrypt & Save")
+                        }
+                        OutlinedButton(onClick = onTestCloudConnection, shape = RoundedCornerShape(10.dp)) {
+                            Text("Test")
+                        }
+                    }
+                }
+
+                state.cloudTestStatus?.let { statusMsg ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (statusMsg.startsWith("Success") || statusMsg.contains("encrypted")) colors.success else colors.warning
+                    )
                 }
             }
         }
 
+        // Layer B — On-Device Local AI (LiteRT / MediaPipe)
         item {
             SectionHeader(
                 title = "Layer B · On-Device Local AI (LiteRT)",
-                subtitle = "100% offline inference using compatible .task / .bin models"
+                subtitle = "100% offline LLM using compatible .task / .bin models"
             )
         }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 InfoRow("Active Local Model", s.selectedLocalModel)
+                InfoRow("Adaptive Token Cap", "${state.telemetry.performanceTier.localMaxTokens} tokens (${state.telemetry.performanceTier.displayName})")
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,17 +459,9 @@ fun SettingsScreen(
                 when (val ts = state.modelTransferState) {
                     is ModelTransferState.InProgress -> {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "${ts.label} (${ts.progressPercent}%)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent
-                        )
+                        Text("${ts.label} (${ts.progressPercent}%)", style = MaterialTheme.typography.labelMedium, color = colors.accent)
                         Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { ts.progressPercent / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = colors.accent
-                        )
+                        LinearProgressIndicator(progress = { ts.progressPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = colors.accent)
                     }
                     is ModelTransferState.Completed -> {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -393,8 +478,6 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = colors.glassBorder)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Installed Local Models", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(modifier = Modifier.height(6.dp))
                     state.installedLocalModels.forEach { model ->
                         val isSelected = model.filePath == s.selectedLocalModelPath
                         Row(
@@ -417,10 +500,7 @@ fun SettingsScreen(
                                 )
                             }
                             if (!isSelected) {
-                                OutlinedButton(
-                                    onClick = { onSelectLocalModel(model) },
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
+                                OutlinedButton(onClick = { onSelectLocalModel(model) }, shape = RoundedCornerShape(8.dp)) {
                                     Text("Use")
                                 }
                             }
@@ -433,24 +513,39 @@ fun SettingsScreen(
             }
         }
 
+        // Personality, Modes, Briefing & Floating Bubble
         item {
             SectionHeader(
-                title = "Layer C · Free-First Routing & Cloud AI",
-                subtitle = "No API keys are embedded in the APK. Cloud is 100% optional."
+                title = "Personality, Modes & Daily Briefing",
+                subtitle = "Customize tone, focus profiles, weather briefing & floating orb"
             )
         }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Routing Priority", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text("Assistant Personality", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PreferredAiMode.entries) { mode ->
+                    items(AssistantPersonality.entries) { p ->
                         GlassActionPill(
-                            label = mode.name.replace("_", " "),
-                            icon = if (s.preferredAiMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                            highlight = s.preferredAiMode == mode,
-                            onClick = { onSelectAiMode(mode) }
+                            label = p.displayName,
+                            icon = if (s.personality == p) Icons.Rounded.CheckCircle else Icons.Rounded.Psychology,
+                            highlight = s.personality == p,
+                            onClick = { onSelectPersonality(p) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Context Mode", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AssistantMode.entries) { mode ->
+                        GlassActionPill(
+                            label = mode.displayName,
+                            icon = if (s.assistantMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
+                            highlight = s.assistantMode == mode,
+                            onClick = { onSelectMode(mode) }
                         )
                     }
                 }
@@ -465,223 +560,84 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Enable Optional Cloud Provider",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Used only when online & consented. Automatically falls back if offline or rate-limited.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
+                        Text("Floating Assistant Bubble", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Draggable J orb over other apps.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     }
-                    Switch(checked = s.cloudEnabled, onCheckedChange = onToggleCloudEnabled)
+                    Switch(checked = state.overlayRunning, onCheckedChange = onToggleOverlay)
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = briefingCityInput,
+                    onValueChange = { briefingCityInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Briefing City (Free Open-Meteo Weather)") },
+                    singleLine = true
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ask Consent Before Cloud Requests",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Non-free custom endpoints ALWAYS require explicit consent.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Switch(checked = s.requireCloudConsent, onCheckedChange = onToggleRequireCloudConsent)
+                    Text("Daily Briefing Notification", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Switch(checked = briefingScheduled, onCheckedChange = { briefingScheduled = it })
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Active Cloud Provider", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassActionPill(
-                        label = "Gemini",
-                        icon = if (s.cloudProviderType == CloudProviderType.GEMINI) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                        highlight = s.cloudProviderType == CloudProviderType.GEMINI,
-                        onClick = { onSelectCloudProviderType(CloudProviderType.GEMINI) }
-                    )
-                    GlassActionPill(
-                        label = "OpenAI-Compatible",
-                        icon = if (s.cloudProviderType == CloudProviderType.OPENAI_COMPATIBLE) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                        highlight = s.cloudProviderType == CloudProviderType.OPENAI_COMPATIBLE,
-                        onClick = { onSelectCloudProviderType(CloudProviderType.OPENAI_COMPATIBLE) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                if (s.cloudProviderType == CloudProviderType.GEMINI) {
-                    OutlinedTextField(
-                        value = geminiKeyInput,
-                        onValueChange = { geminiKeyInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Gemini API Key (User-Provided)") },
-                        singleLine = true,
-                        visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
-                                Icon(
-                                    if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "Toggle key visibility"
-                                )
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = geminiModelInput,
-                        onValueChange = { geminiModelInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Gemini Model (e.g. gemini-2.5-flash)") },
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { onSaveGeminiCredentials(geminiKeyInput, geminiModelInput) },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Save Gemini Config")
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = customNameInput,
-                        onValueChange = { customNameInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Provider Name (e.g. Groq / OpenRouter / Ollama)") },
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = customUrlInput,
-                        onValueChange = { customUrlInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Base URL (e.g. https://api.groq.com/openai/v1)") },
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = customModelInput,
-                        onValueChange = { customModelInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Model ID (e.g. llama-3.1-8b-instant)") },
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = customKeyInput,
-                        onValueChange = { customKeyInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("API Key (optional for local Ollama)") },
-                        singleLine = true,
-                        visualTransformation = if (showCustomKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showCustomKey = !showCustomKey }) {
-                                Icon(
-                                    if (showCustomKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "Toggle key visibility"
-                                )
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Free-Tier Endpoint (No Charge)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary
-                        )
-                        Switch(checked = customFreeTier, onCheckedChange = { customFreeTier = it })
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            onSaveCustomProvider(
-                                customNameInput,
-                                customUrlInput,
-                                customKeyInput,
-                                customModelInput,
-                                customFreeTier
-                            )
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Save Custom Provider")
-                    }
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(onClick = { onSaveBriefingConfig(briefingCityInput, briefingScheduled) }, shape = RoundedCornerShape(10.dp)) {
+                    Text("Save Briefing Settings")
                 }
             }
         }
 
+        // Voice & Multilingual
         item {
-            SectionHeader(
-                title = "Interface & Holographic Core",
-                subtitle = "Glassmorphism themes, accents, and adaptive frame budget"
-            )
+            SectionHeader(title = "Voice & Multilingual Engine", subtitle = "English, Hindi, Assamese, Bengali & wake-word")
         }
 
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Theme Surface", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ThemeMode.entries) { mode ->
+                    items(JarvisLanguage.entries) { lang ->
                         GlassActionPill(
-                            label = mode.name,
-                            icon = if (s.themeMode == mode) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                            highlight = s.themeMode == mode,
-                            onClick = { onSelectTheme(mode) }
+                            label = lang.displayName,
+                            icon = if (s.languageCode == lang.code) Icons.Rounded.CheckCircle else Icons.Rounded.Language,
+                            highlight = s.languageCode == lang.code,
+                            onClick = { onSelectLanguage(lang.code) }
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text("Accent Spectrum", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AccentPreset.entries) { preset ->
-                        GlassActionPill(
-                            label = preset.name.replace("_", " "),
-                            icon = if (s.accentPreset == preset) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                            highlight = s.accentPreset == preset,
-                            onClick = { onSelectAccent(preset) }
-                        )
-                    }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Speak Replies Automatically (TTS)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Switch(checked = s.ttsAutoSpeak, onCheckedChange = onToggleTtsAutoSpeak)
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text("Animation Quality", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AnimationQuality.entries) { quality ->
-                        GlassActionPill(
-                            label = quality.name.replace("_", " "),
-                            icon = if (s.animationQuality == quality) Icons.Rounded.CheckCircle else Icons.Rounded.Tune,
-                            highlight = s.animationQuality == quality,
-                            onClick = { onSelectAnimQuality(quality) }
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Foreground Wake-Word (\"Hey Jarvis\")", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Switch(
+                        checked = state.voiceState.wakeWordActive,
+                        onCheckedChange = { enable ->
+                            if (!enable || hasMicPerm) onToggleWakeWord(enable)
+                            else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    )
                 }
             }
         }
 
+        // Phase 4 Security Vault, Biometrics & Emergency Stop
         item {
             SectionHeader(
-                title = "Autonomy & Emergency Control",
-                subtitle = "Trusted defaults with instant safety override"
+                title = "Security, Keystore & Biometrics",
+                subtitle = "Hardware encryption, biometric lock & emergency stop"
             )
         }
 
@@ -690,25 +646,43 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 borderColor = if (s.emergencyDisableActive) colors.danger else colors.glassBorder
             ) {
+                InfoRow("Credential Vault", if (s.keystoreEncrypted) "Android Keystore AES-256-GCM" else "Unavailable")
+                InfoRow("Biometric Hardware", state.biometricCapability.label)
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Trusted Autonomy (Low-Risk)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Auto-run approved actions like apps, timers, and flashlight.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
+                        Text("Biometric Guard (Sensitive Ops)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Requires fingerprint/face/PIN to wipe vault, clear logs, or resume from Emergency Stop.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    }
+                    Switch(checked = s.biometricLockEnabled, onCheckedChange = onToggleBiometricLock)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Trusted Autonomy (Low-Risk)", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text("Auto-run approved actions like apps, timers, and flashlight.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     }
                     Switch(checked = s.trustedAutonomyEnabled, onCheckedChange = onToggleTrustedAutonomy)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onWipeEncryptedVault,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Wipe Encrypted API Keys")
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -721,17 +695,8 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Emergency Assistant Disable",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.danger,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Immediately halts commands, workflows, voice, wake-word, and overlay.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
+                        Text("Emergency Assistant Disable", style = MaterialTheme.typography.bodyMedium, color = colors.danger, fontWeight = FontWeight.Bold)
+                        Text("Immediately halts commands, workflows, voice, wake-word, and overlay.", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     }
                     Switch(
                         checked = s.emergencyDisableActive,
@@ -742,6 +707,7 @@ fun SettingsScreen(
             }
         }
 
+        // Build & Developer Info
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SectionHeader(title = "Build & Developer")

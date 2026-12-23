@@ -123,15 +123,15 @@ class JarvisOverlayService : Service() {
 
         val orbBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#E6061224"))
-            setStroke((2 * density).toInt(), Color.parseColor("#00E5FF"))
+            setColor(Color.parseColor("#E6111827"))
+            setStroke((2 * density).toInt(), Color.parseColor("#6BA8E5"))
         }
 
         val orb = TextView(this).apply {
             text = "J"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#00E5FF"))
+            setTextColor(Color.parseColor("#6BA8E5"))
             gravity = Gravity.CENTER
             background = orbBg
             layoutParams = LinearLayout.LayoutParams(orbSizePx, orbSizePx)
@@ -140,8 +140,8 @@ class JarvisOverlayService : Service() {
         val menuBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 18 * density
-            setColor(Color.parseColor("#EE071426"))
-            setStroke((1.5f * density).toInt(), Color.parseColor("#6600E5FF"))
+            setColor(Color.parseColor("#EE131C2B"))
+            setStroke((1.5f * density).toInt(), Color.parseColor("#4D6BA8E5"))
         }
 
         val menu = LinearLayout(this).apply {

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.jarvis.redesigned.core.performance.PerformanceTier
 import com.jarvis.redesigned.data.preferences.AnimationQuality
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
 import kotlin.math.PI
@@ -41,11 +42,11 @@ enum class CoreVisualState { IDLE, LISTENING, PROCESSING, SPEAKING, DISABLED }
 fun HolographicCore(
     coreState: CoreVisualState,
     animationQuality: AnimationQuality,
-    isLowRamDevice: Boolean,
+    performanceTier: PerformanceTier,
     statusLabel: String,
     onCoreTap: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 196.dp
+    size: Dp = 188.dp
 ) {
     val colors = LocalJarvisColors.current
     val primaryColor = when (coreState) {
@@ -62,7 +63,7 @@ fun HolographicCore(
     }
 
     val animate = animationQuality != AnimationQuality.BATTERY_SAVER &&
-        !(animationQuality == AnimationQuality.ADAPTIVE && isLowRamDevice)
+        !(animationQuality == AnimationQuality.ADAPTIVE && performanceTier == PerformanceTier.LOW_END)
 
     val outerAngle: Float
     val innerAngle: Float
@@ -70,16 +71,17 @@ fun HolographicCore(
 
     if (animate) {
         val transition = rememberInfiniteTransition(label = "jarvis_core")
-        val speedFactor = when (coreState) {
-            CoreVisualState.PROCESSING -> 2400
-            CoreVisualState.LISTENING -> 3200
-            CoreVisualState.SPEAKING -> 4200
-            else -> 9000
+        val baseSpeed = when (coreState) {
+            CoreVisualState.PROCESSING -> 3000
+            CoreVisualState.LISTENING -> 3800
+            CoreVisualState.SPEAKING -> 4800
+            else -> 11000
         }
+        val speedFactor = (baseSpeed * performanceTier.animationSpeedMultiplier).toInt().coerceAtLeast(2200)
         val pulseDuration = when (coreState) {
-            CoreVisualState.LISTENING, CoreVisualState.SPEAKING -> 900
-            CoreVisualState.PROCESSING -> 1100
-            else -> 1900
+            CoreVisualState.LISTENING, CoreVisualState.SPEAKING -> 1100
+            CoreVisualState.PROCESSING -> 1300
+            else -> 2400
         }
 
         val animatedOuter by transition.animateFloat(
@@ -95,14 +97,14 @@ fun HolographicCore(
             initialValue = 360f,
             targetValue = 0f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = (speedFactor * 0.7f).toInt(), easing = LinearEasing),
+                animation = tween(durationMillis = (speedFactor * 0.72f).toInt(), easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "inner_angle"
         )
         val animatedPulse by transition.animateFloat(
-            initialValue = 0.86f,
-            targetValue = if (coreState == CoreVisualState.LISTENING) 1.12f else 1.06f,
+            initialValue = 0.92f,
+            targetValue = if (coreState == CoreVisualState.LISTENING) 1.07f else 1.03f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = pulseDuration, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
@@ -132,11 +134,12 @@ fun HolographicCore(
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxRadius = this.size.minDimension / 2f
 
+            // Calm translucent radial aura (gentle on eyes)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.28f * pulseScale.coerceAtMost(1.08f)),
-                        primaryColor.copy(alpha = 0.06f),
+                        primaryColor.copy(alpha = 0.16f * pulseScale.coerceAtMost(1.05f)),
+                        primaryColor.copy(alpha = 0.04f),
                         Color.Transparent
                     ),
                     center = center,
@@ -146,60 +149,65 @@ fun HolographicCore(
                 center = center
             )
 
+            // Outer segmented ring
             val outerR = maxRadius * 0.86f
             val outerTopLeft = Offset(center.x - outerR, center.y - outerR)
             val outerSize = Size(outerR * 2f, outerR * 2f)
             for (i in 0 until 4) {
                 drawArc(
-                    color = primaryColor.copy(alpha = 0.75f),
+                    color = primaryColor.copy(alpha = 0.52f),
                     startAngle = outerAngle + i * 90f,
-                    sweepAngle = 56f,
+                    sweepAngle = 54f,
                     useCenter = false,
                     topLeft = outerTopLeft,
                     size = outerSize,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
+            // Adaptive tick density based on device performance tier
             if (animationQuality != AnimationQuality.BATTERY_SAVER) {
                 val tickOuter = maxRadius * 0.76f
-                val tickInner = maxRadius * 0.71f
-                for (deg in 0 until 360 step 15) {
-                    val rad = (deg + outerAngle * 0.25f) * PI / 180.0
+                val tickInner = maxRadius * 0.72f
+                val stepDeg = performanceTier.coreTickStepDegrees
+                for (deg in 0 until 360 step stepDeg) {
+                    val rad = (deg + outerAngle * 0.2f) * PI / 180.0
                     val sx = center.x + (tickInner * cos(rad)).toFloat()
                     val sy = center.y + (tickInner * sin(rad)).toFloat()
                     val ex = center.x + (tickOuter * cos(rad)).toFloat()
                     val ey = center.y + (tickOuter * sin(rad)).toFloat()
                     drawLine(
-                        color = secondaryColor.copy(alpha = if (deg % 45 == 0) 0.65f else 0.25f),
+                        color = secondaryColor.copy(alpha = if (deg % 45 == 0) 0.42f else 0.16f),
                         start = Offset(sx, sy),
                         end = Offset(ex, ey),
-                        strokeWidth = if (deg % 45 == 0) 2.dp.toPx() else 1.dp.toPx()
+                        strokeWidth = if (deg % 45 == 0) 1.6.dp.toPx() else 1.dp.toPx()
                     )
                 }
             }
 
+            // Counter-rotating inner ring
             val midR = maxRadius * 0.60f
             val midTopLeft = Offset(center.x - midR, center.y - midR)
             val midSize = Size(midR * 2f, midR * 2f)
             for (i in 0 until 3) {
                 drawArc(
-                    color = secondaryColor.copy(alpha = 0.88f),
+                    color = secondaryColor.copy(alpha = 0.62f),
                     startAngle = innerAngle + i * 120f,
-                    sweepAngle = 72f,
+                    sweepAngle = 70f,
                     useCenter = false,
                     topLeft = midTopLeft,
                     size = midSize,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            val coreR = maxRadius * 0.42f * pulseScale
+            // Frosted glass center disc
+            val coreR = maxRadius * 0.43f * pulseScale
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.34f),
-                        primaryColor.copy(alpha = 0.08f)
+                        primaryColor.copy(alpha = 0.20f),
+                        primaryColor.copy(alpha = 0.05f)
                     ),
                     center = center,
                     radius = coreR
@@ -208,10 +216,10 @@ fun HolographicCore(
                 center = center
             )
             drawCircle(
-                color = primaryColor.copy(alpha = 0.85f),
+                color = primaryColor.copy(alpha = 0.55f),
                 radius = coreR,
                 center = center,
-                style = Stroke(width = 1.6.dp.toPx())
+                style = Stroke(width = 1.4.dp.toPx())
             )
         }
 

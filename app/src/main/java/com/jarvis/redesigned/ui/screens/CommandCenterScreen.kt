@@ -37,7 +37,9 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RemoveRedEye
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
@@ -86,6 +88,8 @@ fun CommandCenterScreen(
     onAskAiAboutDocument: () -> Unit,
     onClearDocument: () -> Unit,
     onConfirmWorkflowStep: (Boolean) -> Unit,
+    onConfirmSensitiveAction: (Boolean) -> Unit,
+    onQuickWebSearch: () -> Unit,
     onApproveCloudConsent: (Boolean) -> Unit,
     onDismissCloudConsent: () -> Unit,
     onApproveActionProposal: () -> Unit,
@@ -93,7 +97,8 @@ fun CommandCenterScreen(
     onGrantPermission: (String) -> Unit,
     onRefreshPermissions: () -> Unit,
     onOpenSkills: () -> Unit,
-    onOpenStudio: () -> Unit
+    onOpenStudio: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val colors = LocalJarvisColors.current
     var commandText by rememberSaveable { mutableStateOf("") }
@@ -161,7 +166,7 @@ fun CommandCenterScreen(
                 }
                 item {
                     StatusPill(
-                        text = "MODE: ${state.settings.assistantMode.displayName.uppercase()}",
+                        text = state.telemetry.performanceTier.displayName.uppercase(),
                         dotColor = colors.accentSecondary
                     )
                 }
@@ -183,7 +188,7 @@ fun CommandCenterScreen(
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                padding = PaddingValues(vertical = 18.dp, horizontal = 16.dp)
+                padding = PaddingValues(vertical = 16.dp, horizontal = 16.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -192,11 +197,11 @@ fun CommandCenterScreen(
                     HolographicCore(
                         coreState = state.coreVisualState,
                         animationQuality = state.settings.animationQuality,
-                        isLowRamDevice = state.telemetry.isLowRamDevice,
+                        performanceTier = state.telemetry.performanceTier,
                         statusLabel = state.coreStatusLabel,
                         onCoreTap = { triggerVoiceSafely() }
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     val subText = when {
                         state.voiceState.partialTranscript.isNotBlank() -> "\"${state.voiceState.partialTranscript}\""
@@ -253,6 +258,7 @@ fun CommandCenterScreen(
             }
         }
 
+        // Context Modes
         item {
             SectionHeader(title = "Context Modes")
             Spacer(modifier = Modifier.height(8.dp))
@@ -268,18 +274,40 @@ fun CommandCenterScreen(
             }
         }
 
+        // Sensitive Action Biometric Gate
+        state.pendingSensitiveAction?.let { act ->
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.warning) {
+                    SectionHeader(
+                        title = "Sensitive Action Confirmation",
+                        subtitle = if (state.settings.biometricLockEnabled) "Biometric verification active" else "Explicit confirmation required"
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Proceed with \"$act\" via Android Share/Chooser?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onConfirmSensitiveAction(true) }, shape = RoundedCornerShape(10.dp)) {
+                            Text("Authorize")
+                        }
+                        OutlinedButton(onClick = { onConfirmSensitiveAction(false) }, shape = RoundedCornerShape(10.dp)) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Workflow Step Confirmation Gate
         state.pendingWorkflowConfirmation?.let { pending ->
             val nextStep = pending.remainingSteps.firstOrNull()
             if (nextStep != null) {
                 item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        borderColor = colors.warning
-                    ) {
-                        SectionHeader(
-                            title = "Workflow Confirmation Required",
-                            subtitle = pending.workflowName
-                        )
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.warning) {
+                        SectionHeader(title = "Workflow Confirmation Required", subtitle = pending.workflowName)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "Confirm executing next step: \"${nextStep.actionCommand}\"?",
@@ -289,16 +317,10 @@ fun CommandCenterScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onConfirmWorkflowStep(true) },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                            Button(onClick = { onConfirmWorkflowStep(true) }, shape = RoundedCornerShape(10.dp)) {
                                 Text("Run Step")
                             }
-                            OutlinedButton(
-                                onClick = { onConfirmWorkflowStep(false) },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                            OutlinedButton(onClick = { onConfirmWorkflowStep(false) }, shape = RoundedCornerShape(10.dp)) {
                                 Text("Skip Step")
                             }
                         }
@@ -307,12 +329,10 @@ fun CommandCenterScreen(
             }
         }
 
+        // Cloud Consent Gate
         state.pendingCloudConsent?.let { consent ->
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = colors.warning
-                ) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.warning) {
                     SectionHeader(
                         title = "Explicit Cloud AI Consent",
                         subtitle = "${consent.providerName} · ${consent.modelName}"
@@ -320,7 +340,7 @@ fun CommandCenterScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (consent.isFreeTierDeclared) {
-                            "This request will be sent online to your configured free-tier cloud provider. Confirm before sending."
+                            "Send this request online to your configured free-tier cloud provider?"
                         } else {
                             "Warning: This custom provider is NOT marked as free-tier and may incur API charges. Confirm before sending."
                         },
@@ -329,24 +349,15 @@ fun CommandCenterScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { onApproveCloudConsent(false) },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                        Button(onClick = { onApproveCloudConsent(false) }, shape = RoundedCornerShape(10.dp)) {
                             Text("Allow Once")
                         }
                         if (consent.isFreeTierDeclared) {
-                            OutlinedButton(
-                                onClick = { onApproveCloudConsent(true) },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
+                            OutlinedButton(onClick = { onApproveCloudConsent(true) }, shape = RoundedCornerShape(10.dp)) {
                                 Text("Always Allow")
                             }
                         }
-                        OutlinedButton(
-                            onClick = onDismissCloudConsent,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                        OutlinedButton(onClick = onDismissCloudConsent, shape = RoundedCornerShape(10.dp)) {
                             Text("Cancel")
                         }
                     }
@@ -354,12 +365,10 @@ fun CommandCenterScreen(
             }
         }
 
+        // Safe Cloud Action Proposal Card
         state.pendingActionProposal?.let { proposed ->
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = colors.accent
-                ) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accent) {
                     SectionHeader(
                         title = "Proposed Device Action",
                         subtitle = "AI never executes Android commands without validation"
@@ -373,18 +382,12 @@ fun CommandCenterScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onApproveActionProposal,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                        Button(onClick = onApproveActionProposal, shape = RoundedCornerShape(10.dp)) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Execute")
                         }
-                        OutlinedButton(
-                            onClick = onDismissActionProposal,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                        OutlinedButton(onClick = onDismissActionProposal, shape = RoundedCornerShape(10.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Dismiss")
@@ -394,12 +397,10 @@ fun CommandCenterScreen(
             }
         }
 
+        // Document Inspector Card
         state.analyzedDocument?.let { doc ->
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = colors.accentSecondary
-                ) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accentSecondary) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -414,16 +415,9 @@ fun CommandCenterScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = doc.offlineSummary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary
-                    )
+                    Text(text = doc.offlineSummary, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onAskAiAboutDocument,
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
+                    Button(onClick = onAskAiAboutDocument, shape = RoundedCornerShape(10.dp)) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Analyze with AI")
@@ -432,18 +426,37 @@ fun CommandCenterScreen(
             }
         }
 
+        // Live Output Card + Smart Action Buttons (Permission / Quick Web Search / Connect AI)
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 borderColor = if (state.pendingPermissionId != null) colors.warning else colors.glassBorder
             ) {
-                SectionHeader(title = "Command Output")
+                SectionHeader(title = "Response")
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = state.latestReply,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textPrimary
                 )
+
+                if (state.quickWebSearchQuery != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassActionPill(
+                            label = "Search Web",
+                            icon = Icons.Rounded.Search,
+                            highlight = true,
+                            onClick = onQuickWebSearch
+                        )
+                        GlassActionPill(
+                            label = "Connect Free AI",
+                            icon = Icons.Rounded.Settings,
+                            onClick = onOpenSettings
+                        )
+                    }
+                }
+
                 state.pendingPermissionId?.let { permId ->
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
@@ -457,11 +470,7 @@ fun CommandCenterScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = colors.warning),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Grant Required Permission")
                     }
@@ -469,11 +478,9 @@ fun CommandCenterScreen(
             }
         }
 
+        // Command & Chat Input Bar
         item {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                padding = PaddingValues(10.dp)
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -484,7 +491,7 @@ fun CommandCenterScreen(
                         modifier = Modifier.weight(1f),
                         placeholder = {
                             Text(
-                                "Say \"good morning\", command, or ask...",
+                                "Ask math, convert units, command, or chat...",
                                 color = colors.textSecondary
                             )
                         },
@@ -518,6 +525,7 @@ fun CommandCenterScreen(
             }
         }
 
+        // Context & Intelligence Tools
         item {
             SectionHeader(
                 title = "Context & Intelligence Tools",
@@ -557,58 +565,33 @@ fun CommandCenterScreen(
             }
         }
 
+        // Instant Native Controls
         item {
-            SectionHeader(
-                title = "Instant Native Controls",
-                subtitle = "Zero-latency offline Android actions"
-            )
+            SectionHeader(title = "Instant Native Controls", subtitle = "Zero-latency offline Android actions")
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    GlassActionPill(
-                        label = "Flashlight",
-                        icon = Icons.Rounded.FlashlightOn,
-                        onClick = { onExecuteCommand("flashlight") }
-                    )
+                    GlassActionPill("Flashlight", Icons.Rounded.FlashlightOn, onClick = { onExecuteCommand("flashlight") })
                 }
                 item {
-                    GlassActionPill(
-                        label = "5m Timer",
-                        icon = Icons.Rounded.Timer,
-                        onClick = { onExecuteCommand("set timer 5 minutes") }
-                    )
+                    GlassActionPill("5m Timer", Icons.Rounded.Timer, onClick = { onExecuteCommand("set timer 5 minutes") })
                 }
                 item {
-                    GlassActionPill(
-                        label = "Diagnostics",
-                        icon = Icons.Rounded.MonitorHeart,
-                        onClick = { onExecuteCommand("system diagnostics") }
-                    )
+                    GlassActionPill("Diagnostics", Icons.Rounded.MonitorHeart, onClick = { onExecuteCommand("system diagnostics") })
                 }
                 item {
-                    GlassActionPill(
-                        label = "Wi-Fi Panel",
-                        icon = Icons.Rounded.Wifi,
-                        onClick = { onExecuteCommand("open wifi") }
-                    )
+                    GlassActionPill("Wi-Fi Panel", Icons.Rounded.Wifi, onClick = { onExecuteCommand("open wifi") })
                 }
                 item {
-                    GlassActionPill(
-                        label = "Mute Audio",
-                        icon = Icons.Rounded.VolumeUp,
-                        onClick = { onExecuteCommand("volume mute") }
-                    )
+                    GlassActionPill("Mute Audio", Icons.Rounded.VolumeUp, onClick = { onExecuteCommand("volume mute") })
                 }
                 item {
-                    GlassActionPill(
-                        label = "7 AM Alarm",
-                        icon = Icons.Rounded.Alarm,
-                        onClick = { onExecuteCommand("set alarm 7:00 am") }
-                    )
+                    GlassActionPill("7 AM Alarm", Icons.Rounded.Alarm, onClick = { onExecuteCommand("set alarm 7:00 am") })
                 }
             }
         }
 
+        // Module Shortcuts
         item {
             val enabledSkills = state.installedSkills.count { it.enabled }
             val enabledWorkflows = state.workflows.count { it.enabled }
@@ -616,89 +599,17 @@ fun CommandCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GlassCard(
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenSkills
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Extension,
-                        contentDescription = null,
-                        tint = colors.accent
-                    )
+                GlassCard(modifier = Modifier.weight(1f), onClick = onOpenSkills) {
+                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = colors.accent)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Skills",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = "$enabledSkills Active · Sandboxed",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
+                    Text("Skills", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("$enabledSkills Active · Sandboxed", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                 }
-                GlassCard(
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenStudio
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountTree,
-                        contentDescription = null,
-                        tint = colors.accentSecondary
-                    )
+                GlassCard(modifier = Modifier.weight(1f), onClick = onOpenStudio) {
+                    Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = colors.accentSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Studio",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = "$enabledWorkflows Custom Workflows",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
-                }
-            }
-        }
-
-        if (state.actionLogs.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Recent Executions")
-            }
-            items(state.actionLogs.take(4), key = { it.id }) { log ->
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    padding = PaddingValues(12.dp),
-                    cornerRadius = 14.dp
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = log.commandInput,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = log.status,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = when (log.status) {
-                                "SUCCESS" -> colors.success
-                                "NEEDS_PERMISSION", "NEEDS_CONFIRMATION" -> colors.warning
-                                else -> colors.danger
-                            }
-                        )
-                    }
-                    Text(
-                        text = log.actionType,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
+                    Text("Studio", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("$enabledWorkflows Custom Workflows", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                 }
             }
         }

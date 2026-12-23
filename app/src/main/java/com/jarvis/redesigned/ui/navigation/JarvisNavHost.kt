@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -87,7 +88,8 @@ enum class JarvisRoute(
 @Composable
 fun JarvisAppShell(
     state: JarvisUiState,
-    viewModel: JarvisViewModel
+    viewModel: JarvisViewModel,
+    hostActivity: FragmentActivity
 ) {
     val colors = LocalJarvisColors.current
     val navController = rememberNavController()
@@ -133,7 +135,7 @@ fun JarvisAppShell(
                         color = colors.accent
                     )
                     Text(
-                        text = "Redesigned · Phase 3 Automation & Context",
+                        text = "Redesigned · v4.0 Final Release",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -149,7 +151,7 @@ fun JarvisAppShell(
                             navigateTo(dest)
                         },
                         colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = colors.accent.copy(alpha = 0.18f),
+                            selectedContainerColor = colors.accent.copy(alpha = 0.16f),
                             selectedIconColor = colors.accent,
                             selectedTextColor = colors.textPrimary,
                             unselectedIconColor = colors.textSecondary,
@@ -200,6 +202,10 @@ fun JarvisAppShell(
                                 onAskAiAboutDocument = { viewModel.askAiAboutDocument() },
                                 onClearDocument = viewModel::clearAnalyzedDocument,
                                 onConfirmWorkflowStep = viewModel::confirmWorkflowStep,
+                                onConfirmSensitiveAction = { approve ->
+                                    viewModel.confirmSensitiveAction(hostActivity, approve)
+                                },
+                                onQuickWebSearch = viewModel::executeQuickWebSearch,
                                 onApproveCloudConsent = viewModel::approveCloudConsent,
                                 onDismissCloudConsent = viewModel::dismissCloudConsent,
                                 onApproveActionProposal = viewModel::approveActionProposal,
@@ -207,7 +213,8 @@ fun JarvisAppShell(
                                 onGrantPermission = viewModel::openPermissionById,
                                 onRefreshPermissions = viewModel::refreshDeviceState,
                                 onOpenSkills = { navigateTo(JarvisRoute.SKILLS_MARKETPLACE) },
-                                onOpenStudio = { navigateTo(JarvisRoute.AUTOMATION_STUDIO) }
+                                onOpenStudio = { navigateTo(JarvisRoute.AUTOMATION_STUDIO) },
+                                onOpenSettings = { navigateTo(JarvisRoute.SETTINGS) }
                             )
                         }
                         composable(JarvisRoute.CONVERSATIONS.route) {
@@ -216,6 +223,8 @@ fun JarvisAppShell(
                                 onSendMessage = { viewModel.submitCommand(it) },
                                 onToggleVoice = viewModel::toggleVoiceListening,
                                 onSpeakMessage = viewModel::speakMessage,
+                                onQuickWebSearch = viewModel::executeQuickWebSearch,
+                                onOpenSettings = { navigateTo(JarvisRoute.SETTINGS) },
                                 onApproveCloudConsent = viewModel::approveCloudConsent,
                                 onDismissCloudConsent = viewModel::dismissCloudConsent,
                                 onApproveActionProposal = viewModel::approveActionProposal,
@@ -268,13 +277,17 @@ fun JarvisAppShell(
                                 state = state,
                                 onRefresh = viewModel::refreshDeviceState,
                                 onOpenPermission = viewModel::openPermissionById,
+                                onToggleEmergencyDisable = { active ->
+                                    viewModel.setEmergencyDisableProtected(hostActivity, active)
+                                },
                                 onClearNotifications = viewModel::clearNotificationsBuffer,
                                 onAskAiAboutScreen = {
                                     viewModel.askAiAboutCapturedScreen()
                                     navigateTo(JarvisRoute.CONVERSATIONS)
                                 },
                                 onClearScreenSnapshot = viewModel::clearScreenSnapshot,
-                                onClearLogs = viewModel::clearActionLogs
+                                onExportAuditLogs = viewModel::exportAuditLogsText,
+                                onClearLogs = { viewModel.clearActionLogsProtected(hostActivity) }
                             )
                         }
                         composable(JarvisRoute.SETTINGS.route) {
@@ -292,6 +305,8 @@ fun JarvisAppShell(
                                 onSelectCloudProviderType = viewModel::setCloudProviderType,
                                 onSaveGeminiCredentials = viewModel::saveGeminiCredentials,
                                 onSaveCustomProvider = viewModel::saveCustomProvider,
+                                onTestCloudConnection = viewModel::testCloudConnection,
+                                onWipeEncryptedVault = { viewModel.wipeEncryptedVault(hostActivity) },
                                 onToggleRequireCloudConsent = viewModel::setRequireCloudConsent,
                                 onSelectLanguage = viewModel::setLanguageCode,
                                 onToggleTtsAutoSpeak = viewModel::setTtsAutoSpeak,
@@ -303,7 +318,10 @@ fun JarvisAppShell(
                                 onUnloadLocalModel = viewModel::unloadLocalModelFromRam,
                                 onRefreshPermissions = viewModel::refreshDeviceState,
                                 onToggleTrustedAutonomy = viewModel::setTrustedAutonomy,
-                                onToggleEmergencyDisable = viewModel::setEmergencyDisable
+                                onToggleBiometricLock = viewModel::setBiometricLock,
+                                onToggleEmergencyDisable = { active ->
+                                    viewModel.setEmergencyDisableProtected(hostActivity, active)
+                                }
                             )
                         }
                     }

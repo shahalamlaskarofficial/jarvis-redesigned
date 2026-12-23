@@ -1,9 +1,9 @@
 package com.jarvis.redesigned
 
 import android.app.Activity
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -11,8 +11,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.jarvis.redesigned.core.ai.LocalLlmProvider
 import com.jarvis.redesigned.core.overlay.JarvisOverlayService
 import com.jarvis.redesigned.data.preferences.ThemeMode
 import com.jarvis.redesigned.ui.navigation.JarvisAppShell
@@ -20,9 +23,14 @@ import com.jarvis.redesigned.ui.theme.JarvisTheme
 import com.jarvis.redesigned.ui.viewmodel.JarvisViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    @Inject
+    lateinit var localLlmProvider: LocalLlmProvider
 
     private val incomingOverlayCommand = MutableStateFlow<String?>(null)
 
@@ -59,7 +67,11 @@ class MainActivity : ComponentActivity() {
                 themeMode = state.settings.themeMode,
                 accentPreset = state.settings.accentPreset
             ) {
-                JarvisAppShell(state = state, viewModel = viewModel)
+                JarvisAppShell(
+                    state = state,
+                    viewModel = viewModel,
+                    hostActivity = this
+                )
             }
         }
     }
@@ -68,6 +80,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureOverlayCommand(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            lifecycleScope.launch {
+                localLlmProvider.unloadModel()
+            }
+        }
     }
 
     private fun captureOverlayCommand(intent: Intent?) {

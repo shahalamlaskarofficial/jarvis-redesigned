@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
@@ -16,6 +17,7 @@ import com.jarvis.redesigned.data.local.dao.MemoryDao
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,22 +41,25 @@ class NativeCommandEngine @Inject constructor(
             is ParsedCommand.SetTimer -> startTimer(cmd.durationSeconds, cmd.label)
             is ParsedCommand.SetAlarm -> setAlarm(cmd.hour24, cmd.minute, cmd.label)
             is ParsedCommand.OpenSystemPanel -> openSystemPanel(cmd.panel)
+            is ParsedCommand.WebSearch -> openWebSearch(cmd.target, cmd.query)
+            is ParsedCommand.ShareText -> shareText(cmd.text)
             is ParsedCommand.RememberFact -> storeMemory(cmd.key, cmd.value)
             is ParsedCommand.RecallFact -> recallMemory(cmd.query, rawInput)
+            is ParsedCommand.SensitiveRequest -> CommandResult.ConfirmationRequired(
+                message = "Safety Guard: \"${cmd.actionSummary}\" is a sensitive external action and requires explicit confirmation (and Biometric verification if enabled).",
+                actionType = "SENSITIVE_ACTION_GATE",
+                proposedAction = cmd.actionSummary
+            )
             ParsedCommand.SystemDiagnostics -> readDiagnostics()
             ParsedCommand.TimeAndDate -> readTimeAndDate()
             ParsedCommand.Help -> CommandResult.Success(
                 message = buildString {
-                    appendLine("Layer A Native Commands active (100% offline):")
-                    appendLine("• Open [app name] — launches installed apps")
-                    appendLine("• Flashlight on / off / toggle")
-                    appendLine("• Volume up / down / mute / 60%")
-                    appendLine("• Brightness 40% (requires Modify System Settings)")
-                    appendLine("• Set timer 5 minutes / Set alarm 7:30 am")
-                    appendLine("• Open Wi-Fi / Bluetooth / Settings")
-                    appendLine("• System diagnostics / Battery / Time")
-                    appendLine("• Daily briefing / Study mode / Gaming mode / Night mode")
-                    append("• Remember [key] is [value] / Recall [key]")
+                    appendLine("Active Offline Commands & Smart Tools:")
+                    appendLine("• Natural Device Control: \"Open YouTube\", \"Turn on torch\", \"Volume 60%\", \"Dim screen\", \"Wake me up at 6:30 am\", \"Timer 5 mins\"")
+                    appendLine("• Smart Math & Units: \"18% of 2450\", \"(45 + 15) * 3\", \"Convert 5 km to miles\", \"37 C to F\"")
+                    appendLine("• Web & Share: \"Search Google for ...\", \"Play lo-fi on YouTube\", \"Share ...\"")
+                    appendLine("• Memory & Modes: \"My name is ...\", \"Remember exam is Monday\", \"Daily briefing\", \"Study mode\", \"Gaming mode\"")
+                    append("• Deep Reasoning: Add a free Gemini key or Local LiteRT model in Settings.")
                 },
                 actionType = "HELP"
             )
@@ -120,7 +125,7 @@ class NativeCommandEngine @Inject constructor(
             cameraManager.setTorchMode(cameraId, targetState)
             torchEnabled = targetState
             CommandResult.Success(
-                message = if (targetState) "Flashlight engaged." else "Flashlight turned off.",
+                message = if (targetState) "Flashlight turned on." else "Flashlight turned off.",
                 actionType = "FLASHLIGHT"
             )
         } catch (e: Exception) {
@@ -265,13 +270,59 @@ class NativeCommandEngine @Inject constructor(
         }
     }
 
+    private fun openWebSearch(target: SearchEngineTarget, query: String): CommandResult {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = when (target) {
+            SearchEngineTarget.GOOGLE -> "https://www.google.com/search?q=$encoded"
+            SearchEngineTarget.YOUTUBE -> "https://www.youtube.com/results?search_query=$encoded"
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            val label = if (target == SearchEngineTarget.YOUTUBE) "YouTube" else "Google"
+            CommandResult.Success(
+                message = "Opening $label search for \"$query\".",
+                actionType = "WEB_SEARCH"
+            )
+        } catch (e: Exception) {
+            CommandResult.Failure(
+                message = "No browser app found to open search.",
+                actionType = "WEB_SEARCH"
+            )
+        }
+    }
+
+    private fun shareText(text: String): CommandResult {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Share via JARVIS").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(chooser)
+            CommandResult.Success(
+                message = "Opened Android Share sheet.",
+                actionType = "SHARE_TEXT"
+            )
+        } catch (e: Exception) {
+            CommandResult.Failure(
+                message = "Could not open Share sheet.",
+                actionType = "SHARE_TEXT"
+            )
+        }
+    }
+
     private suspend fun storeMemory(key: String, value: String): CommandResult {
         val existing = memoryDao.findByKey(key)
         val entity = existing?.copy(value = value, updatedAt = System.currentTimeMillis())
             ?: MemoryEntity(key = key, value = value, category = "Personal")
         memoryDao.upsert(entity)
         return CommandResult.Success(
-            message = "Stored in local memory: \"$key\" → \"$value\".",
+            message = "Saved to local memory: \"$key\" → \"$value\".",
             actionType = "MEMORY_SAVE"
         )
     }
@@ -298,7 +349,6 @@ class NativeCommandEngine @Inject constructor(
         am.getMemoryInfo(memInfo)
         val availMb = memInfo.availMem / (1024 * 1024)
         val totalMb = memInfo.totalMem / (1024 * 1024)
-
         val appHeapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024)
 
         return CommandResult.Success(

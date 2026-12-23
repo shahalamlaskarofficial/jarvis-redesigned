@@ -14,10 +14,11 @@ data class AiRequest(
     val memorySummary: String,
     val detectedLanguage: JarvisLanguage,
     val personalityInstruction: String = "",
-    val modeInstruction: String = ""
+    val modeInstruction: String = "",
+    val maxTokens: Int = 650
 ) {
     fun buildSystemPrompt(): String = buildString {
-        appendLine("You are JARVIS – Redesigned, a modular Android AI assistant.")
+        appendLine("You are JARVIS – Redesigned, a sharp, practical, intelligent Android AI assistant.")
         if (personalityInstruction.isNotBlank()) {
             appendLine("Personality style: $personalityInstruction")
         }
@@ -25,12 +26,11 @@ data class AiRequest(
             appendLine("Active mode directive: $modeInstruction")
         }
         appendLine(detectedLanguage.aiReplyInstruction)
-        appendLine("Never fabricate device actions or claim you executed an Android command.")
-        appendLine("If the user asks for an Android device action (open app, flashlight, timer, alarm, volume, brightness, diagnostics), you may append at the very end:")
+        appendLine("Be direct, accurate, and genuinely useful. Never claim you executed an Android device action yourself.")
+        appendLine("If the user wants an Android device action (open app, flashlight, timer, alarm, volume, brightness, search, diagnostics), append on the last line:")
         appendLine("[[ACTION_PROPOSAL: <exact short native command>]]")
-        appendLine("The Android app will validate and ask the user before running any proposed action.")
         if (memorySummary.isNotBlank()) {
-            appendLine("\nRelevant local user memory:")
+            appendLine("\nKnown local user memory:")
             appendLine(memorySummary)
         }
     }

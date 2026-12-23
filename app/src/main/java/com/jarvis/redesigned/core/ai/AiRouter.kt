@@ -7,6 +7,7 @@ import com.jarvis.redesigned.core.briefing.DailyBriefingEngine
 import com.jarvis.redesigned.core.engine.CommandResult
 import com.jarvis.redesigned.core.engine.ExecutionLayer
 import com.jarvis.redesigned.core.engine.NativeCommandEngine
+import com.jarvis.redesigned.core.engine.OfflineSmartEngine
 import com.jarvis.redesigned.core.language.JarvisLanguage
 import com.jarvis.redesigned.core.language.LanguageDetector
 import com.jarvis.redesigned.core.modes.ContextModeManager
@@ -44,7 +45,8 @@ sealed class RouterOutcome {
         val detectedLanguage: JarvisLanguage,
         val proposedCommand: String? = null,
         val fallbackNote: String? = null,
-        val pendingWorkflowConfirmation: PendingWorkflowContinuation? = null
+        val pendingWorkflowConfirmation: PendingWorkflowContinuation? = null,
+        val offerQuickWebSearch: String? = null
     ) : RouterOutcome()
 
     data class NeedsCloudConsent(
@@ -83,7 +85,7 @@ class AiRouter @Inject constructor(
         val isOnline = telemetry.isOnline
         val lower = rawInput.trim().lowercase(Locale.ROOT)
 
-        // 0. Check Phase 3 Custom Command Studio Workflows first
+        // 0. Custom Command Studio Workflows
         val matchedWorkflow = workflowEngine.findMatchingWorkflow(rawInput)
         if (matchedWorkflow != null) {
             return when (val wfOutcome = workflowEngine.executeWorkflow(matchedWorkflow, telemetry) { stepCmd ->
@@ -124,10 +126,10 @@ class AiRouter @Inject constructor(
             }
         }
 
-        // 1. Built-in Phase 3 high-level triggers (Briefing, Modes, Notifications, Screen)
+        // 1. Direct Context Commands (Briefing, Modes, Notifications, Screen)
         handlePhase3DirectCommands(lower, isOnline, detectedLang)?.let { return it }
 
-        // 2. Sandboxed Skills Marketplace match
+        // 2. Sandboxed Skills Marketplace
         val matchedSkill = skillRegistry.matchEnabledSkill(rawInput)
         if (matchedSkill != null) {
             val (skill, arg) = matchedSkill
@@ -154,27 +156,51 @@ class AiRouter @Inject constructor(
             }
         }
 
-        // 3. LAYER A: Deterministic Offline Native Android Command Engine
+        // 3. LAYER A: Native Android Command Engine
         val nativeResult = nativeEngine.execute(rawInput)
         if (nativeResult !is CommandResult.HandOffToAi) {
             return RouterOutcome.NativeHandled(nativeResult, detectedLang)
         }
 
-        val aiRequest = buildAiRequest(rawInput, detectedLang, settings)
+        // 4. LAYER A+: Offline Smart Engine (Math, Units, Utilities, Memory Q&A, Core Knowledge)
+        val memories = memoryDao.observeAll().first()
+        val offlineSmartAnswer = OfflineSmartEngine.tryAnswer(
+            rawInput = rawInput,
+            memories = memories,
+            batteryPercent = telemetry.batteryPercent,
+            isOnline = isOnline
+        )
 
-        if (settings.preferredAiMode == PreferredAiMode.NATIVE_ONLY) {
+        val hasLocalModel = localLlmProvider.hasReadyModel()
+        val cloudReady = isOnline && settings.cloudEnabled && hasConfiguredCloudCredentials(settings)
+
+        // Instant zero-latency smart offline response when exact math/unit/tool/quick-fact matches
+        // (Or if neither Local nor Cloud AI is available yet)
+        if (offlineSmartAnswer != null && (!cloudReady || isDeterministicOfflineUtility(rawInput))) {
             return RouterOutcome.AiReply(
-                text = "Native-Only mode is active. \"$rawInput\" is not a native command, workflow, or installed skill. Switch routing mode in Settings or type \"help\".",
-                layer = ExecutionLayer.SYSTEM,
-                providerName = "Free-First Router",
-                modelName = "Native Only",
+                text = offlineSmartAnswer,
+                layer = ExecutionLayer.NATIVE,
+                providerName = "Offline Smart Engine",
+                modelName = "Instant Local",
                 isOffline = !isOnline,
                 detectedLanguage = detectedLang
             )
         }
 
-        val hasLocalModel = localLlmProvider.hasReadyModel()
-        val cloudReady = isOnline && settings.cloudEnabled && hasConfiguredCloudCredentials(settings)
+        if (settings.preferredAiMode == PreferredAiMode.NATIVE_ONLY) {
+            return RouterOutcome.AiReply(
+                text = offlineSmartAnswer ?: "Native-Only mode is active. I can handle math, unit conversions, device commands, and memories offline—or switch to Auto Free-First in Settings for AI chat.",
+                layer = ExecutionLayer.SYSTEM,
+                providerName = "Offline Smart Engine",
+                modelName = "Native Only",
+                isOffline = !isOnline,
+                detectedLanguage = detectedLang,
+                offerQuickWebSearch = if (isOnline && offlineSmartAnswer == null) rawInput else null
+            )
+        }
+
+        val tier = telemetry.performanceTier
+        val aiRequest = buildAiRequest(rawInput, detectedLang, settings, memories, tier.historyWindow, tier.localMaxTokens)
 
         val preferCloudFirst = when (settings.preferredAiMode) {
             PreferredAiMode.CLOUD_PREFERRED -> cloudReady
@@ -203,10 +229,22 @@ class AiRouter @Inject constructor(
                     )
                 }
             }
+            if (offlineSmartAnswer != null) {
+                return RouterOutcome.AiReply(
+                    text = offlineSmartAnswer,
+                    layer = ExecutionLayer.NATIVE,
+                    providerName = "Offline Smart Engine",
+                    modelName = "Fallback",
+                    isOffline = !isOnline,
+                    detectedLanguage = detectedLang,
+                    fallbackNote = "Cloud unavailable ($cloudFailureReason) → answered offline."
+                )
+            }
             return honestUnavailableReply(
+                rawInput = rawInput,
                 detectedLang = detectedLang,
                 isOnline = isOnline,
-                reason = "$cloudFailureReason Local on-device AI is ${if (hasLocalModel) "also unavailable" else "not installed"}. Native commands remain 100% functional."
+                reason = "$cloudFailureReason You can tap Search Web below or configure a Local LiteRT model in Settings."
             )
         }
 
@@ -230,6 +268,7 @@ class AiRouter @Inject constructor(
                     )
                 }
                 return honestUnavailableReply(
+                    rawInput = rawInput,
                     detectedLang = detectedLang,
                     isOnline = isOnline,
                     reason = "Local AI failed ($localReason) and Cloud fallback failed (${describeFailure(cloudOutcome)})."
@@ -237,9 +276,10 @@ class AiRouter @Inject constructor(
             }
 
             return honestUnavailableReply(
+                rawInput = rawInput,
                 detectedLang = detectedLang,
                 isOnline = isOnline,
-                reason = "$localReason Native commands remain fully operational."
+                reason = "$localReason Native commands and offline math/unit tools remain active."
             )
         }
 
@@ -252,21 +292,23 @@ class AiRouter @Inject constructor(
                 return toRouterReply(cloudOutcome, detectedLang)
             }
             return honestUnavailableReply(
+                rawInput = rawInput,
                 detectedLang = detectedLang,
                 isOnline = isOnline,
-                reason = "${describeFailure(cloudOutcome)} Install a local LiteRT model for offline answers. Native commands remain functional."
+                reason = "${describeFailure(cloudOutcome)} Tap Search Web below or check your key in Settings."
             )
         }
 
-        val statusExplanation = when {
-            !isOnline -> "Device is offline and no local LiteRT model is installed."
-            !settings.cloudEnabled -> "Cloud AI is disabled (Free-First default) and no local LiteRT model is installed."
-            else -> "Cloud AI is enabled, but no API key/endpoint is configured in Settings, and no local model is installed."
+        val hint = if (!isOnline) {
+            "You're offline and no local LiteRT model is installed yet. For deep offline chat, import a .task model in Settings → Layer B."
+        } else {
+            "For full AI reasoning on open-ended questions, paste a free Gemini API key in Settings → Layer C (encrypted with Android Keystore) — or tap Search Web below for an instant answer."
         }
         return honestUnavailableReply(
+            rawInput = rawInput,
             detectedLang = detectedLang,
             isOnline = isOnline,
-            reason = "$statusExplanation Add a free-tier Gemini/OpenAI-compatible key or import a local LiteRT .task model in Settings. Native device commands still work offline."
+            reason = hint
         )
     }
 
@@ -286,10 +328,22 @@ class AiRouter @Inject constructor(
             else -> when (val res = nativeEngine.execute(command)) {
                 is CommandResult.Success -> res.message
                 is CommandResult.PermissionRequired -> res.message
+                is CommandResult.ConfirmationRequired -> res.message
                 is CommandResult.Failure -> res.message
                 is CommandResult.HandOffToAi -> "Unrecognized native workflow step: $command"
             }
         }
+    }
+
+    private fun isDeterministicOfflineUtility(text: String): Boolean {
+        val lower = text.lowercase(Locale.ROOT)
+        return OfflineSmartEngine.evaluateMath(text) != null ||
+            lower.contains("convert ") ||
+            lower.contains("% of ") ||
+            lower.contains("password") ||
+            lower.contains("flip a coin") ||
+            lower.contains("roll dice") ||
+            lower.contains("roll a dice")
     }
 
     private suspend fun handlePhase3DirectCommands(
@@ -381,12 +435,15 @@ class AiRouter @Inject constructor(
     private suspend fun buildAiRequest(
         rawInput: String,
         lang: JarvisLanguage,
-        settings: JarvisSettings
+        settings: JarvisSettings,
+        memories: List<com.jarvis.redesigned.data.local.entity.MemoryEntity>,
+        historyLimit: Int,
+        maxTokens: Int
     ): AiRequest {
-        val recentMsgs = messageDao.observeMessages().first().takeLast(8).map {
+        val recentMsgs = messageDao.observeMessages().first().takeLast(historyLimit).map {
             ChatTurn(isUser = it.isFromUser, text = it.content)
         }
-        val memSummary = memoryDao.observeAll().first().take(8).joinToString("\n") {
+        val memSummary = memories.take(8).joinToString("\n") {
             "- ${it.key}: ${it.value}"
         }
         return AiRequest(
@@ -395,7 +452,8 @@ class AiRouter @Inject constructor(
             memorySummary = memSummary,
             detectedLanguage = lang,
             personalityInstruction = settings.personality.systemPromptTone,
-            modeInstruction = settings.assistantMode.aiDirective
+            modeInstruction = settings.assistantMode.aiDirective,
+            maxTokens = maxTokens.coerceAtLeast(512)
         )
     }
 
@@ -438,13 +496,14 @@ class AiRouter @Inject constructor(
 
     private fun isComplexReasoning(text: String): Boolean {
         val lower = text.lowercase()
-        return text.length > 90 ||
+        return text.length > 60 ||
             lower.contains("explain") ||
             lower.contains("compare") ||
             lower.contains("summarize") ||
-            lower.contains("write code") ||
+            lower.contains("write") ||
             lower.contains("analyze") ||
-            lower.contains("research")
+            lower.contains("why ") ||
+            lower.contains("how ")
     }
 
     private fun describeFailure(result: AiProviderResult): String = when (result) {
@@ -472,6 +531,7 @@ class AiRouter @Inject constructor(
     }
 
     private fun honestUnavailableReply(
+        rawInput: String,
         detectedLang: JarvisLanguage,
         isOnline: Boolean,
         reason: String
@@ -480,9 +540,10 @@ class AiRouter @Inject constructor(
             text = reason,
             layer = ExecutionLayer.SYSTEM,
             providerName = "Free-First Router",
-            modelName = "Fallback",
+            modelName = "Setup Ready",
             isOffline = !isOnline,
-            detectedLanguage = detectedLang
+            detectedLanguage = detectedLang,
+            offerQuickWebSearch = if (isOnline) rawInput else null
         )
     }
 }

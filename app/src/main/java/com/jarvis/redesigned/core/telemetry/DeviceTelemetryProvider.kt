@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
+import com.jarvis.redesigned.core.performance.DevicePerformanceProfiler
+import com.jarvis.redesigned.core.performance.PerformanceTier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,9 +16,11 @@ import javax.inject.Singleton
 data class DeviceTelemetry(
     val batteryPercent: Int = 0,
     val isCharging: Boolean = false,
+    val isPowerSaveMode: Boolean = false,
     val availableRamMb: Long = 0L,
     val totalRamMb: Long = 1L,
     val appHeapMb: Long = 0L,
+    val cpuCores: Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(1),
     val isLowRamDevice: Boolean = false,
     val isOnline: Boolean = false,
     val networkLabel: String = "Offline",
@@ -24,6 +29,9 @@ data class DeviceTelemetry(
 ) {
     val usedRamPercent: Float
         get() = ((totalRamMb - availableRamMb).toFloat() / totalRamMb.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
+    val performanceTier: PerformanceTier
+        get() = DevicePerformanceProfiler.classify(this)
 }
 
 @Singleton
@@ -36,6 +44,9 @@ class DeviceTelemetryProvider @Inject constructor(
         val batteryStatus = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
         val isCharging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
             batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val isPowerSave = pm.isPowerSaveMode
 
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
@@ -60,6 +71,7 @@ class DeviceTelemetryProvider @Inject constructor(
         return DeviceTelemetry(
             batteryPercent = batteryPct,
             isCharging = isCharging,
+            isPowerSaveMode = isPowerSave,
             availableRamMb = availMb,
             totalRamMb = totalMb,
             appHeapMb = heapMb,

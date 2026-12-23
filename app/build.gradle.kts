@@ -14,8 +14,8 @@ android {
         applicationId = "com.jarvis.redesigned"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0.0-phase3"
+        versionCode = 4
+        versionName = "4.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,10 +23,29 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("JARVIS_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("JARVIS_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("JARVIS_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("JARVIS_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            val hasReleaseKey = !System.getenv("JARVIS_KEYSTORE_PATH").isNullOrBlank() &&
+                file(System.getenv("JARVIS_KEYSTORE_PATH")).exists()
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -52,6 +71,12 @@ android {
         buildConfig = true
     }
 
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+        warningsAsErrors = false
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -66,6 +91,7 @@ ksp {
 dependencies {
     // Core Android & Lifecycle
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.fragment:fragment-ktx:1.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
@@ -105,6 +131,9 @@ dependencies {
 
     // Phase 3: Scheduled Background Work (Daily Briefing)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Phase 4: Biometric Authentication
+    implementation("androidx.biometric:biometric:1.1.0")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")

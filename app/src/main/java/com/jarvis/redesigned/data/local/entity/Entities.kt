@@ -9,7 +9,7 @@ data class MessageEntity(
     val sessionId: String = "default",
     val isFromUser: Boolean,
     val content: String,
-    val executionLayer: String, // NATIVE, LOCAL_AI, CLOUD_AI, SYSTEM
+    val executionLayer: String,
     val providerName: String,
     val isOffline: Boolean,
     val timestamp: Long = System.currentTimeMillis()
@@ -29,7 +29,7 @@ data class ActionLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val commandInput: String,
     val actionType: String,
-    val status: String, // SUCCESS, DENIED, NEEDS_PERMISSION, NEEDS_CONFIRMATION, FAILED
+    val status: String,
     val detail: String,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -39,7 +39,7 @@ data class WorkflowEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val triggerPhrase: String,
-    val triggerMode: String = "BOTH", // BOTH, VOICE, TEXT
+    val triggerMode: String = "BOTH",
     val conditionRule: String = "ALWAYS",
     val stepsJson: String,
     val enabled: Boolean = true,
@@ -54,7 +54,7 @@ data class SkillEntity(
     val author: String,
     val description: String,
     val triggerPrefix: String,
-    val skillType: String, // BUILT_IN, CUSTOM, THIRD_PARTY
+    val skillType: String,
     val offlineCapable: Boolean,
     val declaredPermissions: String,
     val commandTemplate: String,

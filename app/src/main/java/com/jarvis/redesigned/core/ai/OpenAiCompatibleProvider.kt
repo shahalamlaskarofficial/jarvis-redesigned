@@ -1,6 +1,7 @@
 package com.jarvis.redesigned.core.ai
 
 import com.jarvis.redesigned.core.engine.ExecutionLayer
+import com.jarvis.redesigned.core.language.JarvisLanguage
 import com.jarvis.redesigned.data.preferences.JarvisPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,22 @@ class OpenAiCompatibleProvider @Inject constructor(
 
     override val providerId: String = "openai_compatible"
     override val layer: ExecutionLayer = ExecutionLayer.CLOUD_AI
+
+    suspend fun testConnection(): String {
+        val testReq = AiRequest(
+            userMessage = "Reply with only: Connected.",
+            history = emptyList(),
+            memorySummary = "",
+            detectedLanguage = JarvisLanguage.ENGLISH,
+            maxTokens = 32
+        )
+        return when (val res = generate(testReq)) {
+            is AiProviderResult.Success -> "Success: Connected to ${res.providerName} (${res.modelName})."
+            is AiProviderResult.RateLimited -> "Rate limited: ${res.detail}"
+            is AiProviderResult.Unavailable -> "Not ready: ${res.reason}"
+            is AiProviderResult.Failure -> "Failed: ${res.message}"
+        }
+    }
 
     override suspend fun generate(request: AiRequest): AiProviderResult = withContext(Dispatchers.IO) {
         val settings = preferences.settingsFlow.first()
@@ -64,7 +81,7 @@ class OpenAiCompatibleProvider @Inject constructor(
             put("model", model)
             put("messages", messages)
             put("temperature", 0.65)
-            put("max_tokens", 700)
+            put("max_tokens", request.maxTokens)
         }
 
         val endpoint = if (baseUrl.endsWith("/chat/completions")) baseUrl else "$baseUrl/chat/completions"

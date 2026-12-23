@@ -25,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.jarvis.redesigned.ui.components.GlassActionPill
 import com.jarvis.redesigned.ui.components.GlassCard
 import com.jarvis.redesigned.ui.components.StatusPill
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
@@ -57,6 +60,8 @@ fun ConversationsScreen(
     onSendMessage: (String) -> Unit,
     onToggleVoice: () -> Unit,
     onSpeakMessage: (String) -> Unit,
+    onQuickWebSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
     onApproveCloudConsent: (Boolean) -> Unit,
     onDismissCloudConsent: () -> Unit,
     onApproveActionProposal: () -> Unit,
@@ -124,13 +129,13 @@ fun ConversationsScreen(
                     .padding(vertical = 12.dp)
             ) {
                 Text(
-                    text = "JARVIS 3-Layer Conversation",
+                    text = "JARVIS Smart Conversation",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Supports English, हिन्दी, অসমীয়া, and বাংলা.\n• Layer A runs device actions, workflows & skills offline.\n• Layer B runs installed on-device LiteRT models offline.\n• Layer C routes complex questions to Gemini or custom providers only when enabled & approved.",
+                    text = "Try right away (100% offline):\n• \"What is 18% of 2450?\" or \"Convert 12 km to miles\"\n• \"My name is ...\" or \"Newton's first law\"\n• \"Open YouTube\", \"Set alarm 6:30 am\", \"Generate password\"\n• Or add a free Gemini API key in Settings for full AI conversations.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -152,7 +157,7 @@ fun ConversationsScreen(
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(0.90f),
                         cornerRadius = 16.dp,
-                        borderColor = if (isUser) colors.accent.copy(alpha = 0.55f) else colors.glassBorder,
+                        borderColor = if (isUser) colors.accent.copy(alpha = 0.45f) else colors.glassBorder,
                         padding = PaddingValues(12.dp)
                     ) {
                         Row(
@@ -193,6 +198,18 @@ fun ConversationsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        if (state.quickWebSearchQuery != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassActionPill("Search Web", Icons.Rounded.Search, highlight = true, onClick = onQuickWebSearch)
+                GlassActionPill("Connect Free AI", Icons.Rounded.Settings, onClick = onOpenSettings)
             }
         }
 
@@ -287,7 +304,7 @@ fun ConversationsScreen(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            if (state.voiceState.isListening) "Listening..." else "Message or command JARVIS...",
+                            if (state.voiceState.isListening) "Listening..." else "Ask anything or run a command...",
                             color = colors.textSecondary
                         )
                     },
