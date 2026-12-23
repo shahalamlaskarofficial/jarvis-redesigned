@@ -76,6 +76,13 @@ object SkillSandboxValidator {
                 }
                 SkillPermissionScope.READ_TELEMETRY
             }
+            is ParsedCommand.SensitiveRequest,
+            is ParsedCommand.ShareText,
+            is ParsedCommand.WebSearch -> {
+                return SkillValidationResult.Denied(
+                    "Sandbox blocked \"${skill.name}\": external messaging, sharing, and web intents are restricted for sandboxed skills."
+                )
+            }
             ParsedCommand.Help, is ParsedCommand.Unmatched -> {
                 return SkillValidationResult.Denied(
                     "Sandbox rejected \"${skill.name}\": command template \"$rendered\" is not an allowed native action or say: response."

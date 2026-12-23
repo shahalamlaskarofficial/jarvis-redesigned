@@ -38,7 +38,7 @@ object OfflineSmartEngine {
         listOf("newton's first law", "inertia") to
             "Newton's First Law (Law of Inertia): An object remains at rest or in uniform motion in a straight line unless acted upon by a net external force.",
         listOf("newton's second law", "f = ma") to
-            "Newton's Second Law: The rate of change of momentum is directly proportional to the applied force ($F = ma$, or $F = dp/dt$).",
+            "Newton's Second Law: The rate of change of momentum is directly proportional to the applied force (F = ma, or F = dp/dt).",
         listOf("newton's third law") to
             "Newton's Third Law: For every action, there is an equal and opposite reaction acting on two different bodies.",
         listOf("ohm's law", "ohms law") to
