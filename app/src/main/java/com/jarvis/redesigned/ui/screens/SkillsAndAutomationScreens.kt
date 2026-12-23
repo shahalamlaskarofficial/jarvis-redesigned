@@ -42,9 +42,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import com.jarvis.redesigned.data.local.entity.SkillEntity
 import com.jarvis.redesigned.data.local.entity.WorkflowEntity
 import com.jarvis.redesigned.ui.components.GlassActionPill
 import com.jarvis.redesigned.ui.components.GlassCard
+import com.jarvis.redesigned.ui.components.JarvisSegmentedBar
 import com.jarvis.redesigned.ui.components.SectionHeader
 import com.jarvis.redesigned.ui.components.StatusPill
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
@@ -79,192 +82,136 @@ fun SkillsMarketplaceScreen(
     val colors = LocalJarvisColors.current
     val clipboard = LocalClipboardManager.current
 
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showImportExportDialog by remember { mutableStateOf(false) }
 
     val installedIds = remember(state.installedSkills) { state.installedSkills.map { it.id }.toSet() }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        state.studioStatusBanner?.let { banner ->
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accent) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(banner, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onDismissBanner) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = colors.textSecondary)
-                        }
-                    }
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(6.dp))
+        JarvisSegmentedBar(
+            tabs = listOf("Installed (${state.installedSkills.size})", "Catalog (${state.marketplaceCatalog.size})"),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SectionHeader(
-                    title = "Installed Skills (${state.installedSkills.size})",
-                    subtitle = "Strict manifest permission sandbox enforced"
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassActionPill(
-                    label = "New Skill",
-                    icon = Icons.Rounded.Add,
-                    highlight = true,
-                    onClick = { showCreateDialog = true }
-                )
-                GlassActionPill(
-                    label = "Import / Export",
-                    icon = Icons.Rounded.UploadFile,
-                    onClick = { showImportExportDialog = true }
-                )
-            }
-        }
-
-        items(state.installedSkills, key = { it.id }) { skill ->
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = skill.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "${skill.skillType} · v${skill.version} · ${skill.author}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent
-                        )
-                    }
-                    Switch(
-                        checked = skill.enabled,
-                        onCheckedChange = { onToggleSkill(skill, it) }
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = skill.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Trigger: \"${skill.triggerPrefix}\" → ${skill.commandTemplate}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "Permissions: ${skill.declaredPermissions} · ${if (skill.offlineCapable) "Offline" else "Online"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accentSecondary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassActionPill(
-                        label = "Run",
-                        icon = Icons.Rounded.PlayArrow,
-                        highlight = true,
-                        onClick = {
-                            val testInput = if (skill.commandTemplate.contains("{{arg}}")) {
-                                "${skill.triggerPrefix} settings"
-                            } else {
-                                skill.triggerPrefix
-                            }
-                            onRunSkillCommand(testInput)
-                        }
-                    )
-                    if (skill.skillType != "BUILT_IN") {
-                        GlassActionPill(
-                            label = "Uninstall",
-                            icon = Icons.Rounded.Delete,
-                            onClick = { onDeleteSkill(skill) }
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
-            SectionHeader(
-                title = "Community Marketplace Catalog",
-                subtitle = "Verified manifest-scoped offline skills (zero unrestricted access)"
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassActionPill(
+                label = "New Skill",
+                icon = Icons.Rounded.Add,
+                highlight = true,
+                onClick = { showCreateDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+            GlassActionPill(
+                label = "Import / Export",
+                icon = Icons.Rounded.UploadFile,
+                onClick = { showImportExportDialog = true },
+                modifier = Modifier.weight(1f)
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
 
-        items(state.marketplaceCatalog, key = { it.id }) { catalogSkill ->
-            val alreadyInstalled = catalogSkill.id in installedIds
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = catalogSkill.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "${catalogSkill.author} · v${catalogSkill.version} · Trigger: \"${catalogSkill.triggerPrefix}\"",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accentSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (alreadyInstalled) {
-                        StatusPill(text = "INSTALLED", dotColor = colors.success)
-                    } else {
-                        Button(
-                            onClick = { onInstallOrSaveSkill(catalogSkill) },
-                            shape = RoundedCornerShape(10.dp)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            state.studioStatusBanner?.let { banner ->
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accent) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Install")
+                            Text(banner, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                            IconButton(onClick = onDismissBanner) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = colors.textSecondary)
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = catalogSkill.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Manifest Scope: ${catalogSkill.declaredPermissions}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
+            }
+
+            if (selectedTab == 0) {
+                items(state.installedSkills, key = { it.id }) { skill ->
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(skill.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text("${skill.skillType} · v${skill.version} · ${skill.author}", style = MaterialTheme.typography.labelMedium, color = colors.accent)
+                            }
+                            Switch(checked = skill.enabled, onCheckedChange = { onToggleSkill(skill, it) })
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Trigger: \"${skill.triggerPrefix}\" → ${skill.commandTemplate}", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                        Text("Scope: ${skill.declaredPermissions}", style = MaterialTheme.typography.labelMedium, color = colors.accentSecondary)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassActionPill(
+                                label = "Run",
+                                icon = Icons.Rounded.PlayArrow,
+                                highlight = true,
+                                onClick = {
+                                    val testInput = if (skill.commandTemplate.contains("{{arg}}")) {
+                                        "${skill.triggerPrefix} settings"
+                                    } else {
+                                        skill.triggerPrefix
+                                    }
+                                    onRunSkillCommand(testInput)
+                                }
+                            )
+                            if (skill.skillType != "BUILT_IN") {
+                                GlassActionPill("Uninstall", Icons.Rounded.Delete, onClick = { onDeleteSkill(skill) })
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(state.marketplaceCatalog, key = { it.id }) { catalogSkill ->
+                    val alreadyInstalled = catalogSkill.id in installedIds
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(catalogSkill.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                Text("${catalogSkill.author} · Trigger: \"${catalogSkill.triggerPrefix}\"", style = MaterialTheme.typography.labelMedium, color = colors.accentSecondary)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (alreadyInstalled) {
+                                StatusPill("INSTALLED", dotColor = colors.success)
+                            } else {
+                                Button(onClick = { onInstallOrSaveSkill(catalogSkill) }, shape = RoundedCornerShape(10.dp)) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Install")
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(catalogSkill.description, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Manifest Scope: ${catalogSkill.declaredPermissions}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                        }
+                    }
                 }
             }
         }
@@ -313,38 +260,14 @@ private fun CreateCustomSkillDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Skill Name") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = trigger,
-                    onValueChange = { trigger = it },
-                    label = { Text("Trigger Prefix (e.g. break timer)") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") }
-                )
-                OutlinedTextField(
-                    value = template,
-                    onValueChange = { template = it },
-                    label = { Text("Command or say: message") }
-                )
-                Text(
-                    text = "Declare Required Sandbox Scopes:",
-                    style = MaterialTheme.typography.labelMedium
-                )
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill Name") }, singleLine = true)
+                OutlinedTextField(value = trigger, onValueChange = { trigger = it }, label = { Text("Trigger Prefix (e.g. break timer)") }, singleLine = true)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") })
+                OutlinedTextField(value = template, onValueChange = { template = it }, label = { Text("Command or say: message") })
+                Text("Declare Required Sandbox Scopes:", style = MaterialTheme.typography.labelMedium)
                 SkillPermissionScope.entries.forEach { scope ->
                     val checked = scope.name in selectedScopes
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = checked,
                             onCheckedChange = { isChecked ->
@@ -379,13 +302,9 @@ private fun CreateCustomSkillDialog(
                     )
                 },
                 enabled = name.isNotBlank() && trigger.isNotBlank() && template.isNotBlank()
-            ) {
-                Text("Save Skill")
-            }
+            ) { Text("Save Skill") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
@@ -407,118 +326,91 @@ fun AutomationStudioScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showImportExportDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        state.studioStatusBanner?.let { banner ->
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accent) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(banner, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onDismissBanner) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = colors.textSecondary)
+        Spacer(modifier = Modifier.height(6.dp))
+        SectionHeader(
+            title = "Automation Studio (${state.workflows.size})",
+            subtitle = "Multi-step voice & text workflows with condition gates"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassActionPill(
+                label = "New Workflow",
+                icon = Icons.Rounded.Add,
+                highlight = true,
+                onClick = { showCreateDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+            GlassActionPill(
+                label = "Import / Export",
+                icon = Icons.Rounded.UploadFile,
+                onClick = { showImportExportDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            state.studioStatusBanner?.let { banner ->
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = colors.accent) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(banner, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                            IconButton(onClick = onDismissBanner) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = colors.textSecondary)
+                            }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            SectionHeader(
-                title = "Custom Command Studio (${state.workflows.size})",
-                subtitle = "Voice & text triggers, conditions, multi-step chains, delays & confirmations"
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassActionPill(
-                    label = "New Workflow",
-                    icon = Icons.Rounded.Add,
-                    highlight = true,
-                    onClick = { showCreateDialog = true }
-                )
-                GlassActionPill(
-                    label = "Import / Export",
-                    icon = Icons.Rounded.UploadFile,
-                    onClick = { showImportExportDialog = true }
-                )
-            }
-        }
+            items(state.workflows, key = { it.id }) { workflow ->
+                val steps = remember(workflow.stepsJson) { WorkflowCodec.decodeSteps(workflow.stepsJson) }
+                val condLabel = WorkflowCondition.entries
+                    .firstOrNull { it.code == workflow.conditionRule }?.label ?: workflow.conditionRule
 
-        items(state.workflows, key = { it.id }) { workflow ->
-            val steps = remember(workflow.stepsJson) { WorkflowCodec.decodeSteps(workflow.stepsJson) }
-            val condLabel = WorkflowCondition.entries
-                .firstOrNull { it.code == workflow.conditionRule }?.label ?: workflow.conditionRule
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(workflow.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Trigger: \"${workflow.triggerPhrase}\" · ${workflow.triggerMode}", style = MaterialTheme.typography.labelMedium, color = colors.accent)
+                        }
+                        Switch(checked = workflow.enabled, onCheckedChange = { onToggleWorkflow(workflow, it) })
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    StatusPill(text = "IF: $condLabel", dotColor = colors.accentSecondary)
+                    Spacer(modifier = Modifier.height(8.dp))
 
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    steps.forEachIndexed { idx, step ->
+                        val badges = buildList {
+                            if (step.delaySeconds > 0) add("wait ${step.delaySeconds}s")
+                            if (step.requiresConfirmation) add("confirm")
+                        }.joinToString(" · ")
                         Text(
-                            text = workflow.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Trigger: \"${workflow.triggerPhrase}\" · ${workflow.triggerMode}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent
+                            text = "${idx + 1}. ${step.actionCommand}${if (badges.isNotEmpty()) " [$badges]" else ""}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
                         )
                     }
-                    Switch(
-                        checked = workflow.enabled,
-                        onCheckedChange = { onToggleWorkflow(workflow, it) }
-                    )
-                }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Condition: $condLabel",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accentSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                steps.forEachIndexed { idx, step ->
-                    val badges = buildList {
-                        if (step.delaySeconds > 0) add("wait ${step.delaySeconds}s")
-                        if (step.requiresConfirmation) add("confirm")
-                    }.joinToString(" · ")
-                    Text(
-                        text = "${idx + 1}. ${step.actionCommand}${if (badges.isNotEmpty()) " [$badges]" else ""}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassActionPill(
-                        label = "Run",
-                        icon = Icons.Rounded.PlayArrow,
-                        highlight = true,
-                        onClick = { onRunRoutine(workflow.triggerPhrase) }
-                    )
-                    GlassActionPill(
-                        label = "Edit",
-                        icon = Icons.Rounded.Edit,
-                        onClick = { editingWorkflow = workflow }
-                    )
-                    GlassActionPill(
-                        label = "Delete",
-                        icon = Icons.Rounded.Delete,
-                        onClick = { onDeleteWorkflow(workflow) }
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassActionPill("Run", Icons.Rounded.PlayArrow, highlight = true, onClick = { onRunRoutine(workflow.triggerPhrase) })
+                        GlassActionPill("Edit", Icons.Rounded.Edit, onClick = { editingWorkflow = workflow })
+                        GlassActionPill("Delete", Icons.Rounded.Delete, onClick = { onDeleteWorkflow(workflow) })
+                    }
                 }
             }
         }
@@ -584,73 +476,40 @@ private fun WorkflowBuilderDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Workflow Name") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = triggerPhrase,
-                    onValueChange = { triggerPhrase = it },
-                    label = { Text("Voice/Text Trigger (e.g. good morning)") },
-                    singleLine = true
-                )
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Workflow Name") }, singleLine = true)
+                OutlinedTextField(value = triggerPhrase, onValueChange = { triggerPhrase = it }, label = { Text("Voice/Text Trigger") }, singleLine = true)
 
                 Text("Trigger Mode", style = MaterialTheme.typography.labelMedium, color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("BOTH", "VOICE", "TEXT").forEach { mode ->
-                        GlassActionPill(
-                            label = mode,
-                            icon = Icons.Rounded.CheckCircle,
-                            highlight = triggerMode == mode,
-                            onClick = { triggerMode = mode }
-                        )
+                        GlassActionPill(mode, Icons.Rounded.CheckCircle, highlight = triggerMode == mode, onClick = { triggerMode = mode })
                     }
                 }
 
                 Text("Condition Rule", style = MaterialTheme.typography.labelMedium, color = colors.accent)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(WorkflowCondition.entries) { cond ->
-                        GlassActionPill(
-                            label = cond.label,
-                            icon = Icons.Rounded.CheckCircle,
-                            highlight = conditionCode == cond.code,
-                            onClick = { conditionCode = cond.code }
-                        )
+                        GlassActionPill(cond.label, Icons.Rounded.CheckCircle, highlight = conditionCode == cond.code, onClick = { conditionCode = cond.code })
                     }
                 }
 
                 HorizontalDivider(color = colors.glassBorder)
                 Text("Action Steps (${steps.size})", style = MaterialTheme.typography.labelMedium, color = colors.accent)
-
                 steps.forEachIndexed { idx, step ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${idx + 1}. ${step.actionCommand}", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "Delay: ${step.delaySeconds}s · Confirm: ${if (step.requiresConfirmation) "Yes" else "No"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textSecondary
-                            )
+                            Text("Delay: ${step.delaySeconds}s · Confirm: ${if (step.requiresConfirmation) "Yes" else "No"}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                         }
                         IconButton(onClick = { steps.removeAt(idx) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove step", tint = colors.danger)
+                            Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = colors.danger)
                         }
                     }
                 }
 
                 HorizontalDivider(color = colors.glassBorder)
                 Text("Add Step", style = MaterialTheme.typography.labelMedium, color = colors.accentSecondary)
-                OutlinedTextField(
-                    value = newStepCmd,
-                    onValueChange = { newStepCmd = it },
-                    label = { Text("Command (e.g. open Spotify, study mode)") },
-                    singleLine = true
-                )
+                OutlinedTextField(value = newStepCmd, onValueChange = { newStepCmd = it }, label = { Text("Command (e.g. study mode)") }, singleLine = true)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -671,13 +530,7 @@ private fun WorkflowBuilderDialog(
                 OutlinedButton(
                     onClick = {
                         if (newStepCmd.isNotBlank()) {
-                            steps.add(
-                                WorkflowStep(
-                                    actionCommand = newStepCmd.trim(),
-                                    delaySeconds = (newStepDelay.toIntOrNull() ?: 0).coerceIn(0, 60),
-                                    requiresConfirmation = newStepConfirm
-                                )
-                            )
+                            steps.add(WorkflowStep(newStepCmd.trim(), (newStepDelay.toIntOrNull() ?: 0).coerceIn(0, 60), newStepConfirm))
                             newStepCmd = ""
                             newStepDelay = "0"
                             newStepConfirm = false
@@ -693,24 +546,11 @@ private fun WorkflowBuilderDialog(
         },
         confirmButton = {
             Button(
-                onClick = {
-                    onSave(
-                        initial?.id ?: 0L,
-                        name,
-                        triggerPhrase,
-                        triggerMode,
-                        conditionCode,
-                        steps.toList()
-                    )
-                },
+                onClick = { onSave(initial?.id ?: 0L, name, triggerPhrase, triggerMode, conditionCode, steps.toList()) },
                 enabled = name.isNotBlank() && triggerPhrase.isNotBlank() && steps.isNotEmpty()
-            ) {
-                Text("Save Workflow")
-            }
+            ) { Text("Save Workflow") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
@@ -742,7 +582,7 @@ private fun JsonTransferDialog(
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (copiedFlag) "Copied Export JSON to Clipboard" else "Copy Current Export JSON")
+                    Text(if (copiedFlag) "Copied Export JSON" else "Copy Current Export JSON")
                 }
                 OutlinedTextField(
                     value = importText,
@@ -755,15 +595,8 @@ private fun JsonTransferDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onImport(importText) },
-                enabled = importText.isNotBlank()
-            ) {
-                Text("Import JSON")
-            }
+            Button(onClick = { onImport(importText) }, enabled = importText.isNotBlank()) { Text("Import JSON") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 }

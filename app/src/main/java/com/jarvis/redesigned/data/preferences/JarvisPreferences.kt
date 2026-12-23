@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jarvis.redesigned.core.security.SecureVault
+import com.jarvis.redesigned.core.theme.ColorMath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,16 +22,18 @@ private val Context.jarvisDataStore: DataStore<Preferences> by preferencesDataSt
 )
 
 enum class ThemeMode(val label: String) {
-    DARK("Obsidian"),
-    AMOLED("Midnight"),
-    LIGHT("Soft Light")
+    DARK("Carbon"),
+    AMOLED("Obsidian"),
+    LIGHT("Alabaster")
 }
 
-enum class AccentPreset(val displayName: String) {
-    CYAN_ARC("Frost Sapphire"),
-    EMERALD_PULSE("Sage Mist"),
-    AMBER_STARK("Warm Sand"),
-    VIOLET_NEURAL("Soft Lilac")
+enum class AccentPreset(val displayName: String, val defaultHex: String) {
+    AMBER_GOLD("Stark Amber", "#E5A93B"),
+    CRIMSON_EMBER("Crimson", "#E06C75"),
+    EMERALD_JADE("Emerald", "#3CC18A"),
+    TITANIUM("Titanium", "#D4D4D8"),
+    ROYAL_ORCHID("Orchid", "#B686F0"),
+    CUSTOM("Custom", "#E5A93B")
 }
 
 enum class AnimationQuality { ADAPTIVE, HIGH, BATTERY_SAVER }
@@ -66,7 +69,8 @@ enum class AssistantPersonality(val displayName: String, val systemPromptTone: S
 
 data class JarvisSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val accentPreset: AccentPreset = AccentPreset.CYAN_ARC,
+    val accentPreset: AccentPreset = AccentPreset.AMBER_GOLD,
+    val customAccentHex: String = "#E5A93B",
     val animationQuality: AnimationQuality = AnimationQuality.ADAPTIVE,
     val preferredAiMode: PreferredAiMode = PreferredAiMode.AUTO_FREE_FIRST,
     val selectedCloudProvider: String = "Gemini Free-Tier",
@@ -95,7 +99,14 @@ data class JarvisSettings(
     // Phase 4 Security
     val biometricLockEnabled: Boolean = false,
     val keystoreEncrypted: Boolean = true
-)
+) {
+    val activeAccentHex: String
+        get() = if (accentPreset == AccentPreset.CUSTOM) {
+            ColorMath.normalizeHex(customAccentHex)
+        } else {
+            accentPreset.defaultHex
+        }
+}
 
 @Singleton
 class JarvisPreferences @Inject constructor(
@@ -105,6 +116,7 @@ class JarvisPreferences @Inject constructor(
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
+        val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
         val ANIMATION_QUALITY = stringPreferencesKey("animation_quality")
         val PREFERRED_AI_MODE = stringPreferencesKey("preferred_ai_mode")
         val CLOUD_PROVIDER = stringPreferencesKey("cloud_provider")
@@ -144,13 +156,17 @@ class JarvisPreferences @Inject constructor(
         val encCustom = secureVault.getSecret(SecureVault.KEY_CUSTOM_API)
             .ifBlank { prefs[Keys.LEGACY_CUSTOM_API_KEY].orEmpty() }
 
+        // Map any legacy bluish presets gracefully to the new zero-blue Stark Amber default
+        val parsedAccent = runCatching {
+            AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.AMBER_GOLD.name)
+        }.getOrDefault(AccentPreset.AMBER_GOLD)
+
         JarvisSettings(
             themeMode = runCatching {
                 ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
             }.getOrDefault(ThemeMode.DARK),
-            accentPreset = runCatching {
-                AccentPreset.valueOf(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.CYAN_ARC.name)
-            }.getOrDefault(AccentPreset.CYAN_ARC),
+            accentPreset = parsedAccent,
+            customAccentHex = ColorMath.normalizeHex(prefs[Keys.CUSTOM_ACCENT_HEX] ?: "#E5A93B"),
             animationQuality = runCatching {
                 AnimationQuality.valueOf(prefs[Keys.ANIMATION_QUALITY] ?: AnimationQuality.ADAPTIVE.name)
             }.getOrDefault(AnimationQuality.ADAPTIVE),
@@ -189,21 +205,13 @@ class JarvisPreferences @Inject constructor(
         )
     }
 
-    /**
-     * Migrates any legacy Phase 2/3 plaintext API keys into Android Keystore AES-256-GCM
-     * and removes the plaintext copies from DataStore.
-     */
     suspend fun migrateLegacySecretsToKeystore() {
         val current = context.jarvisDataStore.data.first()
         val legacyGemini = current[Keys.LEGACY_GEMINI_API_KEY].orEmpty()
         val legacyCustom = current[Keys.LEGACY_CUSTOM_API_KEY].orEmpty()
         if (legacyGemini.isNotBlank() || legacyCustom.isNotBlank()) {
-            if (legacyGemini.isNotBlank()) {
-                secureVault.putSecret(SecureVault.KEY_GEMINI_API, legacyGemini)
-            }
-            if (legacyCustom.isNotBlank()) {
-                secureVault.putSecret(SecureVault.KEY_CUSTOM_API, legacyCustom)
-            }
+            if (legacyGemini.isNotBlank()) secureVault.putSecret(SecureVault.KEY_GEMINI_API, legacyGemini)
+            if (legacyCustom.isNotBlank()) secureVault.putSecret(SecureVault.KEY_CUSTOM_API, legacyCustom)
             context.jarvisDataStore.edit {
                 it.remove(Keys.LEGACY_GEMINI_API_KEY)
                 it.remove(Keys.LEGACY_CUSTOM_API_KEY)
@@ -228,6 +236,14 @@ class JarvisPreferences @Inject constructor(
 
     suspend fun updateAccent(preset: AccentPreset) {
         context.jarvisDataStore.edit { it[Keys.ACCENT_PRESET] = preset.name }
+    }
+
+    suspend fun updateCustomAccentHex(hex: String) {
+        val normalized = ColorMath.normalizeHex(hex)
+        context.jarvisDataStore.edit {
+            it[Keys.CUSTOM_ACCENT_HEX] = normalized
+            it[Keys.ACCENT_PRESET] = AccentPreset.CUSTOM.name
+        }
     }
 
     suspend fun updateAnimationQuality(quality: AnimationQuality) {

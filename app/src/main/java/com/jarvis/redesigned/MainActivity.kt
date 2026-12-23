@@ -65,7 +65,8 @@ class MainActivity : FragmentActivity() {
 
             JarvisTheme(
                 themeMode = state.settings.themeMode,
-                accentPreset = state.settings.accentPreset
+                accentPreset = state.settings.accentPreset,
+                customAccentHex = state.settings.customAccentHex
             ) {
                 JarvisAppShell(
                     state = state,

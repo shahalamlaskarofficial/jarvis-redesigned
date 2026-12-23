@@ -29,8 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
 import com.jarvis.redesigned.ui.components.GlassActionPill
 import com.jarvis.redesigned.ui.components.GlassCard
+import com.jarvis.redesigned.ui.components.JarvisSegmentedBar
 import com.jarvis.redesigned.ui.components.SectionHeader
 import com.jarvis.redesigned.ui.theme.LocalJarvisColors
 import com.jarvis.redesigned.ui.viewmodel.JarvisUiState
@@ -53,22 +56,34 @@ fun MemoryCenterScreen(
     val colors = LocalJarvisColors.current
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var selectedCategoryTab by rememberSaveable { mutableIntStateOf(0) }
+
+    val categories = listOf("All", "Personal", "Schedule", "General")
+    val visibleMemories = remember(state.memories, selectedCategoryTab) {
+        if (selectedCategoryTab == 0) {
+            state.memories
+        } else {
+            val target = categories[selectedCategoryTab]
+            state.memories.filter { it.category.equals(target, ignoreCase = true) }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(top = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             SectionHeader(
-                title = "Personal Memory Vault",
-                subtitle = "${state.memories.size} local Room entries"
+                title = "Memory Vault",
+                subtitle = "${state.memories.size} private local entries"
             )
             GlassActionPill(
                 label = "Add",
@@ -78,18 +93,22 @@ fun MemoryCenterScreen(
             )
         }
 
+        JarvisSegmentedBar(
+            tabs = categories,
+            selectedIndex = selectedCategoryTab,
+            onSelect = { selectedCategoryTab = it }
+        )
+
         OutlinedTextField(
             value = state.memorySearchQuery,
             onValueChange = onSearchChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            placeholder = { Text("Search keys or values...", color = colors.textSecondary) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search keys or values...", color = colors.textMuted) },
             leadingIcon = {
                 Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent)
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colors.accent,
                 unfocusedBorderColor = colors.glassBorder,
@@ -98,16 +117,16 @@ fun MemoryCenterScreen(
             )
         )
 
-        if (state.memories.isEmpty()) {
+        if (visibleMemories.isEmpty()) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "No memories stored yet",
+                    text = "No memories in this category",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Add facts manually here or tell JARVIS: \"Remember exam date is Monday\". All entries stay 100% local on your Android device.",
+                    text = "Tap Add above or tell JARVIS: \"My name is ...\", \"I live in ...\", or \"Remember exam date is Monday\".",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -117,7 +136,7 @@ fun MemoryCenterScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(state.memories, key = { it.id }) { mem ->
+                items(visibleMemories, key = { it.id }) { mem ->
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 16.dp,
@@ -147,18 +166,10 @@ fun MemoryCenterScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             IconButton(onClick = { editingMemory = mem }) {
-                                Icon(
-                                    Icons.Rounded.Edit,
-                                    contentDescription = "Edit",
-                                    tint = colors.accent
-                                )
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = colors.accent)
                             }
                             IconButton(onClick = { onDeleteMemory(mem) }) {
-                                Icon(
-                                    Icons.Rounded.Delete,
-                                    contentDescription = "Delete",
-                                    tint = colors.danger
-                                )
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = colors.danger)
                             }
                         }
                     }
@@ -195,7 +206,7 @@ fun MemoryCenterScreen(
                     OutlinedTextField(
                         value = catText,
                         onValueChange = { catText = it },
-                        label = { Text("Category (Personal / Schedule)") },
+                        label = { Text("Category (Personal / Schedule / General)") },
                         singleLine = true
                     )
                 }

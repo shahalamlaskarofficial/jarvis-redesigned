@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.jarvis.redesigned.core.theme.ColorMath
 import com.jarvis.redesigned.data.preferences.AccentPreset
 import com.jarvis.redesigned.data.preferences.ThemeMode
 
@@ -20,13 +21,17 @@ import com.jarvis.redesigned.data.preferences.ThemeMode
 data class JarvisColors(
     val bgTop: Color,
     val bgBottom: Color,
+    val surfaceElevated: Color,
     val glassSurface: Color,
     val glassSurfaceStrong: Color,
     val glassBorder: Color,
+    val glassHighlight: Color,
     val accent: Color,
     val accentSecondary: Color,
+    val onAccent: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val textMuted: Color,
     val success: Color,
     val warning: Color,
     val danger: Color,
@@ -35,17 +40,21 @@ data class JarvisColors(
 
 val LocalJarvisColors = staticCompositionLocalOf {
     JarvisColors(
-        bgTop = Color(0xFF0C121D),
-        bgBottom = Color(0xFF131C2B),
+        bgTop = Color(0xFF0B0B0D),
+        bgBottom = Color(0xFF131317),
+        surfaceElevated = Color(0xFF1A1A20),
         glassSurface = Color(0x14FFFFFF),
-        glassSurfaceStrong = Color(0xCC172133),
-        glassBorder = Color(0x24FFFFFF),
-        accent = Color(0xFF6BA8E5),
-        accentSecondary = Color(0xFF8AB4F8),
-        textPrimary = Color(0xFFE4EAF3),
-        textSecondary = Color(0xFF94A3B8),
-        success = Color(0xFF4FB286),
-        warning = Color(0xFFDFA356),
+        glassSurfaceStrong = Color(0xDC18181E),
+        glassBorder = Color(0x1EFFFFFF),
+        glassHighlight = Color(0x33FFFFFF),
+        accent = Color(0xFFE5A93B),
+        accentSecondary = Color(0xFFF3CA7A),
+        onAccent = Color(0xFF12100C),
+        textPrimary = Color(0xFFEDEDEF),
+        textSecondary = Color(0xFFA1A1AA),
+        textMuted = Color(0xFF71717A),
+        success = Color(0xFF42B883),
+        warning = Color(0xFFE5A93B),
         danger = Color(0xFFE06C75),
         isLight = false
     )
@@ -56,13 +65,13 @@ private val JarvisTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        letterSpacing = 0.15.sp
+        fontSize = 15.sp,
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -82,65 +91,83 @@ private val JarvisTypography = Typography(
 fun JarvisTheme(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
+    customAccentHex: String = "#E5A93B",
     content: @Composable () -> Unit
 ) {
-    // Eye-comfortable, muted, modern liquid-glass accents (zero harsh neon glare)
-    val (accent, accentSecondary) = when (accentPreset) {
-        AccentPreset.CYAN_ARC -> Color(0xFF6BA8E5) to Color(0xFF8AB4F8)      // Frost Sapphire
-        AccentPreset.EMERALD_PULSE -> Color(0xFF52B788) to Color(0xFF74C69D) // Sage Mist
-        AccentPreset.AMBER_STARK -> Color(0xFFDFA356) to Color(0xFFE8BA7A)   // Warm Sand
-        AccentPreset.VIOLET_NEURAL -> Color(0xFF9B87F5) to Color(0xFFB4A5FA) // Soft Lilac
+    val rawPrimaryArgb = when (accentPreset) {
+        AccentPreset.CUSTOM -> ColorMath.parseHexToArgb(customAccentHex)
+        else -> ColorMath.parseHexToArgb(accentPreset.defaultHex)
     }
 
+    val isLight = themeMode == ThemeMode.LIGHT
+    val finalPrimaryArgb = if (isLight) {
+        ColorMath.deriveLightModeAccent(rawPrimaryArgb)
+    } else {
+        rawPrimaryArgb
+    }
+    val secondaryArgb = ColorMath.deriveSecondaryArgb(finalPrimaryArgb)
+
+    val accent = Color(finalPrimaryArgb.toInt())
+    val accentSecondary = Color(secondaryArgb.toInt())
+    val onAccent = if (ColorMath.isBrightColor(finalPrimaryArgb)) Color(0xFF111114) else Color(0xFFFAFAFA)
+
+    // 100% Neutral Matte Carbon / Pure Obsidian / Warm Alabaster — ZERO blue cast
     val jarvisColors = when (themeMode) {
         ThemeMode.DARK -> JarvisColors(
-            bgTop = Color(0xFF0C121D),
-            bgBottom = Color(0xFF131C2B),
-            glassSurface = Color(0x14E2E8F0),
-            glassSurfaceStrong = Color(0xCC162030),
-            glassBorder = Color(0x22CBD5E1),
+            bgTop = Color(0xFF0B0B0D),
+            bgBottom = Color(0xFF141418),
+            surfaceElevated = Color(0xFF1C1C22),
+            glassSurface = Color(0x12FFFFFF),
+            glassSurfaceStrong = Color(0xE017171C),
+            glassBorder = Color(0x1EFFFFFF),
+            glassHighlight = Color(0x36FFFFFF),
             accent = accent,
             accentSecondary = accentSecondary,
-            textPrimary = Color(0xFFE4EAF3),
-            textSecondary = Color(0xFF94A3B8),
-            success = Color(0xFF4FB286),
-            warning = Color(0xFFDFA356),
+            onAccent = onAccent,
+            textPrimary = Color(0xFFEEEEF0),
+            textSecondary = Color(0xFFA1A1AA),
+            textMuted = Color(0xFF71717A),
+            success = Color(0xFF42B883),
+            warning = Color(0xFFE5A93B),
             danger = Color(0xFFE06C75),
             isLight = false
         )
         ThemeMode.AMOLED -> JarvisColors(
-            bgTop = Color(0xFF06090F),
-            bgBottom = Color(0xFF0B111C),
-            glassSurface = Color(0x12E2E8F0),
-            glassSurfaceStrong = Color(0xCC101724),
-            glassBorder = Color(0x1ECBD5E1),
+            bgTop = Color(0xFF040405),
+            bgBottom = Color(0xFF09090B),
+            surfaceElevated = Color(0xFF121216),
+            glassSurface = Color(0x10FFFFFF),
+            glassSurfaceStrong = Color(0xE6101013),
+            glassBorder = Color(0x1AFFFFFF),
+            glassHighlight = Color(0x2EFFFFFF),
             accent = accent,
             accentSecondary = accentSecondary,
-            textPrimary = Color(0xFFDFE6F0),
-            textSecondary = Color(0xFF8C9BB0),
-            success = Color(0xFF4FB286),
-            warning = Color(0xFFDFA356),
+            onAccent = onAccent,
+            textPrimary = Color(0xFFE8E8EB),
+            textSecondary = Color(0xFF9A9AA3),
+            textMuted = Color(0xFF6B6B73),
+            success = Color(0xFF42B883),
+            warning = Color(0xFFE5A93B),
             danger = Color(0xFFE06C75),
             isLight = false
         )
         ThemeMode.LIGHT -> JarvisColors(
-            bgTop = Color(0xFFF2F5F9),
-            bgBottom = Color(0xFFE5ECF4),
-            glassSurface = Color(0xB8FFFFFF),
-            glassSurfaceStrong = Color(0xE8FFFFFF),
-            glassBorder = Color(0x3364748B),
-            accent = when (accentPreset) {
-                AccentPreset.CYAN_ARC -> Color(0xFF2F6FA8)
-                AccentPreset.EMERALD_PULSE -> Color(0xFF2D7A59)
-                AccentPreset.AMBER_STARK -> Color(0xFFB07222)
-                AccentPreset.VIOLET_NEURAL -> Color(0xFF6653C4)
-            },
+            bgTop = Color(0xFFF6F5F0),
+            bgBottom = Color(0xFFECEAE3),
+            surfaceElevated = Color(0xFFFFFFFF),
+            glassSurface = Color(0xC8FFFFFF),
+            glassSurfaceStrong = Color(0xF2FFFFFF),
+            glassBorder = Color(0x1F18181B),
+            glassHighlight = Color(0xFFFFFFFF),
+            accent = accent,
             accentSecondary = accentSecondary,
-            textPrimary = Color(0xFF1E293B),
-            textSecondary = Color(0xFF475569),
-            success = Color(0xFF2F855A),
-            warning = Color(0xFFB7791F),
-            danger = Color(0xFFC53030),
+            onAccent = onAccent,
+            textPrimary = Color(0xFF18181B),
+            textSecondary = Color(0xFF52525B),
+            textMuted = Color(0xFF71717A),
+            success = Color(0xFF28875B),
+            warning = Color(0xFFB87918),
+            danger = Color(0xFFC53D45),
             isLight = true
         )
     }
@@ -150,8 +177,9 @@ fun JarvisTheme(
             primary = jarvisColors.accent,
             secondary = jarvisColors.accentSecondary,
             background = jarvisColors.bgTop,
-            surface = jarvisColors.glassSurfaceStrong,
-            onPrimary = Color.White,
+            surface = jarvisColors.surfaceElevated,
+            surfaceVariant = jarvisColors.glassSurface,
+            onPrimary = jarvisColors.onAccent,
             onBackground = jarvisColors.textPrimary,
             onSurface = jarvisColors.textPrimary,
             error = jarvisColors.danger
@@ -161,8 +189,9 @@ fun JarvisTheme(
             primary = jarvisColors.accent,
             secondary = jarvisColors.accentSecondary,
             background = jarvisColors.bgTop,
-            surface = jarvisColors.glassSurfaceStrong,
-            onPrimary = Color(0xFF0B111C),
+            surface = jarvisColors.surfaceElevated,
+            surfaceVariant = jarvisColors.glassSurface,
+            onPrimary = jarvisColors.onAccent,
             onBackground = jarvisColors.textPrimary,
             onSurface = jarvisColors.textPrimary,
             error = jarvisColors.danger

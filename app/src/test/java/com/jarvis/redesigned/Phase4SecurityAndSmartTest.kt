@@ -8,8 +8,10 @@ import com.jarvis.redesigned.core.performance.DevicePerformanceProfiler
 import com.jarvis.redesigned.core.performance.PerformanceTier
 import com.jarvis.redesigned.core.security.AesGcmCodec
 import com.jarvis.redesigned.core.telemetry.DeviceTelemetry
+import com.jarvis.redesigned.core.theme.ColorMath
 import com.jarvis.redesigned.data.local.entity.MemoryEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -78,5 +80,21 @@ class Phase4SecurityAndSmartTest {
         assertEquals(PerformanceTier.BALANCED, DevicePerformanceProfiler.classify(balanced))
         assertEquals(PerformanceTier.HIGH_END, DevicePerformanceProfiler.classify(highEnd))
         assertEquals(PerformanceTier.LOW_END, DevicePerformanceProfiler.classify(lowBattery))
+    }
+
+    @Test
+    fun customColorMathNormalizesConvertsAndComputesContrast() {
+        assertEquals("#E5A93B", ColorMath.normalizeHex("e5a93b"))
+        assertEquals("#E5A93B", ColorMath.normalizeHex("invalid"))
+
+        val argb = ColorMath.parseHexToArgb("#E5A93B")
+        assertEquals("#E5A93B", ColorMath.argbToHex(argb))
+
+        val hsl = ColorMath.argbToHsl(argb)
+        val roundTrip = ColorMath.hslToArgb(hsl.hue, hsl.saturation, hsl.lightness)
+        assertEquals(ColorMath.argbToHex(argb), ColorMath.argbToHex(roundTrip))
+
+        assertTrue(ColorMath.isBrightColor(0xFFE5A93BL))
+        assertFalse(ColorMath.isBrightColor(0xFF1A1A20L))
     }
 }

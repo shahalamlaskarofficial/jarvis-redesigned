@@ -44,6 +44,7 @@ class JarvisOverlayService : Service() {
     private var rootContainer: LinearLayout? = null
     private var quickMenuLayout: LinearLayout? = null
     private var menuExpanded = false
+    private var accentColorInt: Int = Color.parseColor("#E5A93B")
 
     companion object {
         private const val CHANNEL_ID = "jarvis_overlay_channel"
@@ -51,11 +52,13 @@ class JarvisOverlayService : Service() {
         const val ACTION_START = "com.jarvis.redesigned.action.OVERLAY_START"
         const val ACTION_STOP = "com.jarvis.redesigned.action.OVERLAY_STOP"
         const val EXTRA_QUICK_COMMAND = "extra_overlay_quick_command"
+        const val EXTRA_ACCENT_HEX = "extra_accent_hex"
 
-        fun start(context: Context): Boolean {
+        fun start(context: Context, accentHex: String = "#E5A93B"): Boolean {
             if (!Settings.canDrawOverlays(context)) return false
             val intent = Intent(context, JarvisOverlayService::class.java).apply {
                 action = ACTION_START
+                putExtra(EXTRA_ACCENT_HEX, accentHex)
             }
             ContextCompat.startForegroundService(context, intent)
             return true
@@ -75,6 +78,10 @@ class JarvisOverlayService : Service() {
         if (intent?.action == ACTION_STOP || !Settings.canDrawOverlays(this)) {
             teardown()
             return START_NOT_STICKY
+        }
+
+        intent?.getStringExtra(EXTRA_ACCENT_HEX)?.let { hex ->
+            runCatching { accentColorInt = Color.parseColor(hex) }
         }
 
         createChannel()
@@ -123,15 +130,15 @@ class JarvisOverlayService : Service() {
 
         val orbBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#E6111827"))
-            setStroke((2 * density).toInt(), Color.parseColor("#6BA8E5"))
+            setColor(Color.parseColor("#EB121215"))
+            setStroke((2 * density).toInt(), accentColorInt)
         }
 
         val orb = TextView(this).apply {
             text = "J"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#6BA8E5"))
+            setTextColor(accentColorInt)
             gravity = Gravity.CENTER
             background = orbBg
             layoutParams = LinearLayout.LayoutParams(orbSizePx, orbSizePx)
@@ -140,8 +147,8 @@ class JarvisOverlayService : Service() {
         val menuBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 18 * density
-            setColor(Color.parseColor("#EE131C2B"))
-            setStroke((1.5f * density).toInt(), Color.parseColor("#4D6BA8E5"))
+            setColor(Color.parseColor("#F0141418"))
+            setStroke((1.4f * density).toInt(), Color.argb(120, Color.red(accentColorInt), Color.green(accentColorInt), Color.blue(accentColorInt)))
         }
 
         val menu = LinearLayout(this).apply {
@@ -162,7 +169,7 @@ class JarvisOverlayService : Service() {
                 text = label
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#F8FAFC"))
+                setTextColor(Color.parseColor("#ECECEE"))
                 setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
                 setOnClickListener {
                     menuExpanded = false

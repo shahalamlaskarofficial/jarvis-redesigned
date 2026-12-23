@@ -57,6 +57,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jarvis.redesigned.ui.components.JarvisBackground
+import com.jarvis.redesigned.ui.components.JarvisLogoMark
 import com.jarvis.redesigned.ui.screens.AutomationStudioScreen
 import com.jarvis.redesigned.ui.screens.CommandCenterScreen
 import com.jarvis.redesigned.ui.screens.ConversationsScreen
@@ -128,17 +129,24 @@ fun JarvisAppShell(
                 drawerContainerColor = colors.bgBottom,
                 drawerContentColor = colors.textPrimary
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "J.A.R.V.I.S",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.accent
-                    )
-                    Text(
-                        text = "Redesigned · v4.0 Final Release",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    JarvisLogoMark(size = 38.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "J.A.R.V.I.S",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Redesigned · v4.1 Studio",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 JarvisRoute.entries.forEach { dest ->
@@ -169,6 +177,11 @@ fun JarvisAppShell(
                 topBar = {
                     GlassTopBar(
                         title = currentRoute.title,
+                        subtitle = if (state.settings.emergencyDisableActive) {
+                            "EMERGENCY DISABLE ACTIVE"
+                        } else {
+                            "${state.settings.assistantMode.displayName.uppercase()} MODE"
+                        },
                         isEmergency = state.settings.emergencyDisableActive,
                         onMenuClick = { scope.launch { drawerState.open() } }
                     )
@@ -194,6 +207,7 @@ fun JarvisAppShell(
                                 state = state,
                                 onExecuteCommand = { viewModel.submitCommand(it) },
                                 onToggleVoice = viewModel::toggleVoiceListening,
+                                onSpeakText = viewModel::speakMessage,
                                 onStopSpeaking = viewModel::stopSpeaking,
                                 onToggleWakeWord = viewModel::toggleWakeWordService,
                                 onSelectMode = viewModel::applyAssistantMode,
@@ -295,6 +309,7 @@ fun JarvisAppShell(
                                 state = state,
                                 onSelectTheme = viewModel::setThemeMode,
                                 onSelectAccent = viewModel::setAccentPreset,
+                                onSaveCustomAccentHex = viewModel::setCustomAccentHex,
                                 onSelectAnimQuality = viewModel::setAnimationQuality,
                                 onSelectMode = viewModel::applyAssistantMode,
                                 onSelectPersonality = viewModel::setPersonality,
@@ -334,6 +349,7 @@ fun JarvisAppShell(
 @Composable
 private fun GlassTopBar(
     title: String,
+    subtitle: String,
     isEmergency: Boolean,
     onMenuClick: () -> Unit
 ) {
@@ -342,17 +358,18 @@ private fun GlassTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onMenuClick) {
             Icon(
                 imageVector = Icons.Rounded.Menu,
                 contentDescription = "Open navigation menu",
-                tint = colors.accent
+                tint = colors.textPrimary
             )
         }
-        Spacer(modifier = Modifier.width(4.dp))
+        JarvisLogoMark(size = 26.dp)
+        Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -360,13 +377,11 @@ private fun GlassTopBar(
                 color = colors.textPrimary,
                 fontWeight = FontWeight.Bold
             )
-            if (isEmergency) {
-                Text(
-                    text = "EMERGENCY DISABLE ACTIVE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.danger
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isEmergency) colors.danger else colors.accent
+            )
         }
     }
 }
@@ -378,21 +393,21 @@ private fun GlassBottomBar(
 ) {
     val colors = LocalJarvisColors.current
     val bottomItems = JarvisRoute.entries.filter { it.showInBottomBar }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(26.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(colors.glassSurfaceStrong)
-                .border(1.dp, colors.glassBorder, shape)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
+                .border(1.dp, colors.glassHighlight, shape)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -401,22 +416,24 @@ private fun GlassBottomBar(
                 val itemColor = if (selected) colors.accent else colors.textSecondary
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
                         .clickable { onSelect(dest) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         imageVector = dest.icon,
                         contentDescription = dest.title,
                         tint = itemColor,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = dest.shortLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = itemColor
+                        color = itemColor,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }

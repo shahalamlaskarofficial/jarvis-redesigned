@@ -914,7 +914,7 @@ class JarvisViewModel @Inject constructor(
                 latestReplyFlow.value = "Grant \"Display Over Other Apps\" permission to launch the floating JARVIS bubble."
                 return
             }
-            JarvisOverlayService.start(appContext)
+            JarvisOverlayService.start(appContext, uiState.value.settings.activeAccentHex)
             latestReplyFlow.value = "Floating JARVIS orb launched. Drag it anywhere or tap it for quick commands."
         } else {
             JarvisOverlayService.stop(appContext)
@@ -1174,6 +1174,7 @@ class JarvisViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferences.updateTheme(mode) }
     fun setAccentPreset(preset: AccentPreset) = viewModelScope.launch { preferences.updateAccent(preset) }
+    fun setCustomAccentHex(hex: String) = viewModelScope.launch { preferences.updateCustomAccentHex(hex) }
     fun setAnimationQuality(quality: AnimationQuality) = viewModelScope.launch { preferences.updateAnimationQuality(quality) }
     fun setPreferredAiMode(mode: PreferredAiMode) = viewModelScope.launch { preferences.updatePreferredAiMode(mode) }
     fun setCloudEnabled(enabled: Boolean) = viewModelScope.launch {

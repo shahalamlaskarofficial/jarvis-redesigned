@@ -4,17 +4,79 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Outer Architectural Octagonal Frame (Brushed Warm Gold) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,22 A32,32 0 1,1 53.99,22 Z"
-        android:strokeWidth="3.2"
-        android:strokeColor="#6BA8E5" />
+        android:pathData="M41,23 L67,23 L85,41 L85,67 L67,85 L41,85 L23,67 L23,41 Z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#E5A93B"
+        android:strokeLineJoin="round" />
+
+    <!-- Secondary Precision Orbital Arcs -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z"
-        android:strokeWidth="2"
-        android:strokeColor="#93C5FD" />
+        android:pathData="M54,29 A25,25 0 0,1 78.6,49.5"
+        android:strokeWidth="2.2"
+        android:strokeColor="#F3CA7A"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#6BA8E5"
-        android:pathData="M54,45 A9,9 0 1,1 53.99,45 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M78.6,58.5 A25,25 0 0,1 54,79"
+        android:strokeWidth="2.2"
+        android:strokeColor="#B88022"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,79 A25,25 0 0,1 29.4,58.5"
+        android:strokeWidth="2.2"
+        android:strokeColor="#F3CA7A"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29.4,49.5 A25,25 0 0,1 54,29"
+        android:strokeWidth="2.2"
+        android:strokeColor="#B88022"
+        android:strokeLineCap="round" />
+
+    <!-- Inner Precision Halo Ring -->
+    <path
+        android:fillColor="#161412"
+        android:pathData="M54,37 A17,17 0 1,1 53.99,37 Z"
+        android:strokeWidth="1.4"
+        android:strokeColor="#99E5A93B" />
+
+    <!-- Faceted Central Core Diamond -->
+    <path
+        android:fillColor="#E5A93B"
+        android:pathData="M54,40 L66,54 L54,68 L42,54 Z" />
+
+    <!-- Upper Specular Facet -->
+    <path
+        android:fillColor="#FBE2AE"
+        android:pathData="M54,40 L66,54 L54,54 Z" />
+
+    <!-- Lower Depth Facet -->
+    <path
+        android:fillColor="#B97D1E"
+        android:pathData="M54,68 L42,54 L54,54 Z" />
+
+    <!-- Bright Pinpoint Core Center -->
+    <path
+        android:fillColor="#FFF8E7"
+        android:pathData="M54,49.5 L58.5,54 L54,58.5 L49.5,54 Z" />
+
+    <!-- Cardinal Micro Calibration Accents -->
+    <path
+        android:fillColor="#F3CA7A"
+        android:pathData="M54,18 L56,21 L52,21 Z" />
+    <path
+        android:fillColor="#F3CA7A"
+        android:pathData="M54,90 L56,87 L52,87 Z" />
+    <path
+        android:fillColor="#F3CA7A"
+        android:pathData="M18,54 L21,52 L21,56 Z" />
+    <path
+        android:fillColor="#F3CA7A"
+        android:pathData="M90,54 L87,52 L87,56 Z" />
 </vector>
